@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-# renovate: datasource=github-tags depName=Sonarr/Sonarr versioning=regex:^v(?<major>5)\.(?<minor>\d+)\.(?<patch>\d+)\.(?<build>\d+)$
+# Sonarr/Sonarr also carries Radarr's v5.x tags (Radarr builds are 7952 and up, Sonarr's are below 7000): the build group stops at 6999 (docs/known-defects.md KD-008).
+# renovate: datasource=github-tags depName=Sonarr/Sonarr versioning=regex:^v(?<major>5)\.(?<minor>\d+)\.(?<patch>\d+)\.(?<build>\d{1,3}|[1-6]\d{3})$
 ARG APP_VERSION=v5.0.0.3041
 ARG APP_COMMIT=03f822c78293981e6e1459fbce59d11476b2107f
 
@@ -11,9 +12,9 @@ ARG APP_COMMIT
 WORKDIR /src
 RUN set -eux \
  && git clone --depth 1 --branch "${APP_VERSION}" https://github.com/Sonarr/Sonarr.git . \
- && test "$(git rev-parse HEAD)" = "${APP_COMMIT}" \
+ && { test "$(git rev-parse HEAD)" = "${APP_COMMIT}" || { echo "tag ${APP_VERSION} no longer resolves to APP_COMMIT ${APP_COMMIT}" >&2; exit 1; }; } \
  && want="$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" \
- && test "$(yarn --version)" = "${want}"
+ && { test "$(yarn --version)" = "${want}" || { echo "yarn $(yarn --version) differs from upstream packageManager ${want}" >&2; exit 1; }; }
 RUN set -eux \
  && yarn install --frozen-lockfile --ignore-scripts --non-interactive \
  && yarn build \
@@ -38,8 +39,9 @@ COPY locks/src/ /src/src/
 RUN set -eux \
  && want="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' global.json)" \
  && have="$(dotnet --version)" \
- && test "$(echo "${want}" | sed 's/[0-9][0-9]$//')" = "$(echo "${have}" | sed 's/[0-9][0-9]$//')" \
- && test "$(printf '%s\n%s\n' "${want}" "${have}" | sort -V | head -n 1)" = "${want}" \
+ && { test "${want%??}" = "${have%??}" || { echo "SDK ${have} is not in the feature band of global.json ${want}" >&2; exit 1; }; } \
+ && printf '%s\n%s\n' "${want}" "${have}" > /tmp/sdk-versions \
+ && { sort -V -C /tmp/sdk-versions || { echo "SDK ${have} is older than global.json ${want}" >&2; exit 1; }; } \
  && sh /scripts/apply-patches.sh \
  && sh /scripts/restore.sh locked
 RUN set -eux \
@@ -57,7 +59,7 @@ RUN set -eux \
  && for f in Sonarr.dll Sonarr.runtimeconfig.json Sonarr.Mono.dll Openur.Mono.Unix.dll libMono.Unix.so libe_sqlite3.so ffprobe UI/index.html; do \
       test -f "/out/app/bin/${f}" || { echo "missing ${f} in the publish output" >&2; exit 1; }; \
     done \
- && test "$(stat -c %a /out/app/bin/ffprobe)" = 755 \
+ && { test "$(stat -c %a /out/app/bin/ffprobe)" = 755 || { echo "ffprobe is not mode 755" >&2; exit 1; }; } \
  && for f in Sonarr.Update Sonarr.Windows.dll ServiceInstall.exe; do \
       test ! -e "/out/app/bin/${f}" || { echo "unexpected ${f} in the publish output" >&2; exit 1; }; \
     done \
