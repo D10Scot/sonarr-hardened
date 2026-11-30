@@ -9,5 +9,5 @@ in ../LICENSE.md), together with libdav1d (BSD-2-Clause).
 
 Corresponding source: FFmpeg (https://ffmpeg.org/, https://git.ffmpeg.org/ffmpeg.git) and dav1d (https://code.videolan.org/videolan/dav1d).
 The exact versions and build scripts are in https://github.com/Openur/ffprobe-static-build at the commit named in the package's
-nuspec (see ../third-party/nuget/openur.ffprobestatic/*/openur.ffprobestatic.nuspec). To obtain the source on request, open an
+nuspec (see ../third-party/nuget/openur.ffprobestatic/<version>/openur.ffprobestatic.nuspec, i.e. /usr/share/doc/sonarr/third-party/nuget/openur.ffprobestatic/). To obtain the source on request, open an
 issue at https://github.com/D10Scot/sonarr-hardened. You may replace the binary with your own build of FFmpeg's ffprobe.

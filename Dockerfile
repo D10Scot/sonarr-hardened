@@ -67,9 +67,10 @@ RUN set -eux \
  && printf 'Sonarr %s, commit %s\nUpstream source: https://github.com/Sonarr/Sonarr/tree/%s\nBuild recipe, patches and lockfiles: https://github.com/D10Scot/sonarr-hardened\n' \
       "${APP_VERSION}" "${APP_COMMIT}" "${APP_COMMIT}" > /out/SOURCE \
  && mkdir -p /out/licenses-nuget /out/config \
- && find /nuget -maxdepth 4 -type f \( -iname 'LICEN[CS]E*' -o -iname 'NOTICE*' -o -iname 'COPYING*' -o -iname 'THIRD-PARTY*' -o -iname '*.nuspec' \) > /tmp/lics \
+ && (cd /nuget && find . -maxdepth 4 -type f \( -iname 'LICEN[CS]E*' -o -iname 'NOTICE*' -o -iname 'COPYING*' -o -iname 'THIRD-PARTY*' -o -iname '*.nuspec' \) -printf '%P\n' > /tmp/lics) \
  && test -s /tmp/lics \
- && while read -r f; do cp --parents "${f}" /out/licenses-nuget/; done < /tmp/lics
+ && (cd /nuget && while read -r f; do cp --parents "${f}" /out/licenses-nuget/; done < /tmp/lics) \
+ && { set -- /out/licenses-nuget/openur.ffprobestatic/*/openur.ffprobestatic.nuspec; test -f "$1" || { echo "ffprobe nuspec is not where notices/ffprobe-NOTICE.txt says" >&2; exit 1; }; }
 
 # Runtime: DHI ASP.NET Core 10 on Debian 13 (glibc, ICU, no shell, no package manager). The framework is patched by base digest bumps.
 FROM dhi.io/aspnetcore:10.0.15-debian13@sha256:0f83acf55ac7499c9b46111fac6f8753ffdfec5809e115154866b9ec5311492a
