@@ -51,10 +51,13 @@ RUN set -eux \
     done \
  && cp -R _output/UI /out/app/bin/UI \
  && find /out/app/bin -name '*.pdb' -type f -delete \
+ && find /out/app -type d -exec chmod 0755 {} + \
+ && find /out/app -type f -exec chmod 0644 {} + \
+ && chmod 0755 /out/app/bin/ffprobe \
  && for f in Sonarr.dll Sonarr.runtimeconfig.json Sonarr.Mono.dll Openur.Mono.Unix.dll libMono.Unix.so libe_sqlite3.so ffprobe UI/index.html; do \
       test -f "/out/app/bin/${f}" || { echo "missing ${f} in the publish output" >&2; exit 1; }; \
     done \
- && test -x /out/app/bin/ffprobe \
+ && test "$(stat -c %a /out/app/bin/ffprobe)" = 755 \
  && for f in Sonarr.Update Sonarr.Windows.dll ServiceInstall.exe; do \
       test ! -e "/out/app/bin/${f}" || { echo "unexpected ${f} in the publish output" >&2; exit 1; }; \
     done \
