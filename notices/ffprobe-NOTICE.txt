@@ -1,0 +1,13 @@
+ffprobe (bundled prebuilt binary)
+
+/app/sonarr/bin/ffprobe is FFmpeg's ffprobe, supplied as a prebuilt static binary by the NuGet package Openur.FFprobeStatic
+(version recorded in the NuGet lockfiles under nuget-locks/). Sonarr uses it only to read media file headers.
+
+Licence: the binary is built with `--enable-version3 --disable-everything --enable-ffprobe --enable-libdav1d` and without
+`--enable-gpl` or `--enable-nonfree`, which makes it LGPL-3.0-or-later (see LGPL-3.0.txt in this directory and the GPL-3.0 text
+in ../LICENSE.md), together with libdav1d (BSD-2-Clause).
+
+Corresponding source: FFmpeg (https://ffmpeg.org/, https://git.ffmpeg.org/ffmpeg.git) and dav1d (https://code.videolan.org/videolan/dav1d).
+The exact versions and build scripts are in https://github.com/Openur/ffprobe-static-build at the commit named in the package's
+nuspec (see ../third-party/nuget/openur.ffprobestatic/*/openur.ffprobestatic.nuspec). To obtain the source on request, open an
+issue at https://github.com/D10Scot/sonarr-hardened. You may replace the binary with your own build of FFmpeg's ffprobe.

@@ -1,8 +1,83 @@
 # sonarr-hardened
 
-Hardened, rebuilt-from-source packaging of [Sonarr/Sonarr](https://github.com/Sonarr/Sonarr), built by the central
-pipeline in [D10Scot/hardened-images](https://github.com/D10Scot/hardened-images).
+- **Mode:** S (source build)
+- **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
+- **Image:** `ghcr.io/d10scot/sonarr`
+- **Version line: not yet chosen by the user.** This builds Sonarr **v5 (.NET 10), which upstream releases only as a nightly
+  channel**. Stable v4 targets end-of-life .NET 6 and cannot be built on Docker Hardened Images bases. See
+  [docs/known-defects.md](docs/known-defects.md) KD-001 and UD-002 before deploying.
 
-Work in progress: the first pull request adds the Dockerfile, pipeline and documentation.
+Hardened, rebuilt-from-source packaging of [Sonarr/Sonarr](https://github.com/Sonarr/Sonarr), built by the central pipeline in
+[D10Scot/hardened-images](https://github.com/D10Scot/hardened-images). Framework-dependent .NET 10 build on the Docker Hardened
+Images ASP.NET Core runtime (Debian 13, no shell, no package manager), running as `99:100` on a read-only root filesystem with
+all capabilities dropped.
 
-Licence: this repository is GPL-3.0 (see [LICENSE](LICENSE)), matching upstream Sonarr (GPL-3.0).
+## Run
+
+```bash
+docker run -d --name sonarr \
+  --read-only \
+  -v sonarr-config:/config \
+  -v /path/to/tv:/tv \
+  -v /path/to/downloads:/downloads \
+  --tmpfs /tmp:size=256m,mode=1777 \
+  --cap-drop ALL \
+  --security-opt no-new-privileges=true \
+  --user 99:100 \
+  -p 127.0.0.1:8989:8989 \
+  ghcr.io/d10scot/sonarr:latest
+```
+
+Compose equivalent:
+
+```yaml
+services:
+  sonarr:
+    image: ghcr.io/d10scot/sonarr:latest   # pin by digest
+    read_only: true
+    user: "99:100"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges=true"]
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    volumes:
+      - sonarr-config:/config
+      - /path/to/tv:/tv
+      - /path/to/downloads:/downloads
+    ports: ["127.0.0.1:8989:8989"]
+volumes:
+  sonarr-config:
+```
+
+Verify before running: [docs/VERIFY.md](docs/VERIFY.md).
+
+## How patches arrive
+
+Renovate (shared preset `renovate/image.json`) opens pull requests for base digests, the upstream version and GitHub Actions
+after a 7-day minimum release age. Base digest bumps automerge once the required checks are green. **Upstream version bumps never
+automerge here**: v5 is a nightly channel and every bump needs the NuGet lockfiles regenerated with `scripts/gen-nuget-lock.sh`
+(known-defects KD-007). A weekly rebuild and rescan covers the gaps between bumps, so the .NET runtime and OS packages are patched
+by DHI base digest bumps without waiting for an upstream release.
+
+## Differences from other Sonarr images
+
+- Built from source at a pinned commit with locked NuGet (`locks/`) and yarn inputs; upstream's prebuilt tarball is not used.
+- Framework-dependent on the DHI ASP.NET Core runtime, not self-contained; Debian 13 (glibc), no shell, no s6, no root init.
+- Runs as `99:100`, read-only root, `/config` volume and a `/tmp` tmpfs. No `PUID`/`PGID`, no `UMASK`.
+- The built-in updater is disabled (`package_info` sets `UpdateMethod=docker`); update by pulling a new image.
+- `SixLabors.ImageSharp` is raised to 3.2.0 and the RID list is narrowed at build time (KD-004, KD-005).
+- No `HEALTHCHECK` and no shell for Custom Script connections (KD-010).
+
+## Licence and source offer
+
+The packaging in this repository (Dockerfile, scripts, workflows, docs) is distributed under the GNU GPL v3 ([LICENSE](LICENSE)),
+the same licence as upstream Sonarr, because the built image is a combined work of GPL-3.0 code.
+
+- **GPL-3.0 (Sonarr).** The corresponding source of every image is upstream Sonarr at the commit in the image label
+  `org.opencontainers.image.revision` (also `/usr/share/doc/sonarr/SOURCE`), plus this repository at the commit in the image tag
+  `<version>-<shortsha>`, which holds the only modifications (`scripts/apply-patches.sh`), the build recipe and the NuGet
+  lockfiles. Upstream's `LICENSE.md` and `COPYRIGHT.md` are shipped in `/usr/share/doc/sonarr/`.
+- **LGPL-3.0-or-later (ffprobe).** The bundled `ffprobe` is a prebuilt LGPL build of FFmpeg with libdav1d (BSD-2-Clause); the
+  licence text and a source pointer are in `/usr/share/doc/sonarr/notices/`. You may replace the binary with your own build.
+- **Third-party notices.** Every NuGet package's licence, NOTICE and nuspec files and the frontend's npm licence files are under
+  `/usr/share/doc/sonarr/third-party/`, with `yarn.lock` and the NuGet lockfiles beside them.
