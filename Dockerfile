@@ -47,7 +47,7 @@ RUN set -eux \
  && ver="${APP_VERSION#v}" \
  && for proj in src/NzbDrone.Console/Sonarr.Console.csproj src/NzbDrone.Mono/Sonarr.Mono.csproj; do \
       dotnet publish "${proj}" -c Release -f net10.0 -r "${rid}" --self-contained false --no-restore \
-        -p:AssemblyVersion="${ver}" -p:AssemblyConfiguration=develop -p:NuGetAudit=false -o /out/app/bin; \
+        -p:SolutionDir=/src/src/ -p:AssemblyVersion="${ver}" -p:AssemblyConfiguration=develop -p:NuGetAudit=false -o /out/app/bin; \
     done \
  && cp -R _output/UI /out/app/bin/UI \
  && find /out/app/bin -name '*.pdb' -type f -delete \
