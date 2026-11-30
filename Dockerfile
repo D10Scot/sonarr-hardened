@@ -46,7 +46,7 @@ RUN set -eux \
  && case "${TARGETARCH}" in amd64) rid=linux-x64 ;; arm64) rid=linux-arm64 ;; *) echo "unsupported arch ${TARGETARCH}" >&2; exit 1 ;; esac \
  && ver="${APP_VERSION#v}" \
  && for proj in src/NzbDrone.Console/Sonarr.Console.csproj src/NzbDrone.Mono/Sonarr.Mono.csproj; do \
-      dotnet publish "${proj}" -c Release -r "${rid}" --self-contained false --no-restore \
+      dotnet publish "${proj}" -c Release -f net10.0 -r "${rid}" --self-contained false --no-restore \
         -p:AssemblyVersion="${ver}" -p:AssemblyConfiguration=develop -p:NuGetAudit=false -o /out/app/bin; \
     done \
  && cp -R _output/UI /out/app/bin/UI \
