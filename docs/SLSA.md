@@ -21,7 +21,7 @@
   - Frontend: `yarn.lock` (frozen install, install scripts skipped), yarn 1.22.22 from the DHI node image.
   - Prebuilt native binaries inside NuGet packages are trusted at the lockfile contentHash: `ffprobe`
     (`Openur.FFprobeStatic`), SQLite (`SourceGear.sqlite3`) and `Openur.Mono.Unix`. See known-defects.md KD-003.
-- **Deviations from upstream source:** two build-time edits, both asserted by `scripts/apply-patches.sh` (KD-004, KD-005).
+- **Deviations from upstream source:** one build-time edit (RID list), asserted by `scripts/apply-patches.sh` (KD-005). The ImageSharp advisories are not patched (KD-004).
 - **Deviations from STANDARD.md:** none recorded as exceptions; open gaps are KD entries.
 
 Signing and attestation happen only inside `D10Scot/hardened-images/.github/workflows/publish-image.yml`, on GitHub-hosted

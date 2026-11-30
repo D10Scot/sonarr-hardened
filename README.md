@@ -2,6 +2,7 @@
 
 - **Mode:** S (source build)
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
+- **Known blocker:** the vulnerability gate fails on upstream's SixLabors.ImageSharp 3.1.12 until a human approves an exception (known-defects KD-004).
 - **Image:** `ghcr.io/d10scot/sonarr`
 - **Version line: not yet chosen by the user.** This builds Sonarr **v5 (.NET 10), which upstream releases only as a nightly
   channel**. Stable v4 targets end-of-life .NET 6 and cannot be built on Docker Hardened Images bases. See
@@ -65,7 +66,7 @@ by DHI base digest bumps without waiting for an upstream release.
 - Framework-dependent on the DHI ASP.NET Core runtime, not self-contained; Debian 13 (glibc), no shell, no s6, no root init.
 - Runs as `99:100`, read-only root, `/config` volume and a `/tmp` tmpfs. No `PUID`/`PGID`, no `UMASK`.
 - The built-in updater is disabled (`package_info` sets `UpdateMethod=docker`); update by pulling a new image.
-- `SixLabors.ImageSharp` is raised to 3.2.0 and the RID list is narrowed at build time (KD-004, KD-005).
+- The RID list is narrowed to linux-x64/arm64 at build time (KD-005). The only vulnerable dependency, `SixLabors.ImageSharp` 3.1.12, is upstream's and is **not** patched here because the fixed release needs a Six Labors licence key (KD-004).
 - No `HEALTHCHECK` and no shell for Custom Script connections (KD-010).
 
 ## Licence and source offer
