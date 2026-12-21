@@ -13,6 +13,8 @@ Do not open a public issue. Use GitHub private vulnerability reporting:
 | `<version>` | Rolling for that upstream version, rebuilt weekly. |
 | `<version>-<shortsha>` | One per commit of this repository; immutable. |
 
+No image has been published yet. Patch automation is inactive (central Renovate is in dry run).
+
 Pin by digest. Tags are conveniences. The image is rebuilt weekly (Mondays 03:00 UTC) and rescanned
 weekly (Mondays 05:00 UTC); a fixable HIGH or CRITICAL finding opens an issue labelled `cve`.
 

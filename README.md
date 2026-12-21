@@ -2,11 +2,11 @@
 
 - **Mode:** S (source build)
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
-- **Known blocker:** the vulnerability gate fails on upstream's SixLabors.ImageSharp 3.1.12 until a human approves an exception (known-defects KD-004).
+- **Known blocker:** the vulnerability gate fails, so nothing can be published and the CI smoke test has never run (known-defects KD-004, KD-015, KD-016).
 - **Image:** `ghcr.io/d10scot/sonarr`
-- **Version line: not yet chosen by the user.** This builds Sonarr **v5 (.NET 10), which upstream releases only as a nightly
-  channel**. Stable v4 targets end-of-life .NET 6 and cannot be built on Docker Hardened Images bases. See
-  [docs/known-defects.md](docs/known-defects.md) KD-001 and UD-002 before deploying.
+- **Version line: not yet chosen by the owner.** This builds Sonarr **v5 (.NET 10), which upstream publishes only as
+  pre-releases** (`v5-nightly` channel; the pinned v5.0.0.3041 is a pre-release). Stable v4 targets end-of-life .NET 6 and
+  cannot be built on Docker Hardened Images bases. See [docs/known-defects.md](docs/known-defects.md) KD-001 and UD-002.
 
 Hardened, rebuilt-from-source packaging of [Sonarr/Sonarr](https://github.com/Sonarr/Sonarr), built by the central pipeline in
 [D10Scot/hardened-images](https://github.com/D10Scot/hardened-images). Framework-dependent .NET 10 build on the Docker Hardened
@@ -54,11 +54,11 @@ Verify before running: [docs/VERIFY.md](docs/VERIFY.md).
 
 ## How patches arrive
 
-Renovate (shared preset `renovate/image.json`) opens pull requests for base digests, the upstream version and GitHub Actions
-after a 7-day minimum release age. Base digest bumps automerge once the required checks are green. **Upstream version bumps never
-automerge here**: v5 is a nightly channel and every bump needs the NuGet lockfiles regenerated with `scripts/gen-nuget-lock.sh`
-(known-defects KD-007). A weekly rebuild and rescan covers the gaps between bumps, so the .NET runtime and OS packages are patched
-by DHI base digest bumps without waiting for an upstream release.
+**Patch automation is not active yet:** the central Renovate runs as a dry run (known-defects KD-017), so updates are manual.
+When it is enabled, the shared preset proposes base digest, upstream version and Action updates. Base digest bumps may
+automerge once the required checks are green. **Upstream version bumps never automerge here**: v5 is a pre-release line and
+every bump needs the NuGet lockfiles regenerated with `scripts/gen-nuget-lock.sh` (KD-007). The weekly rebuild and rescan
+run from `main` once this is merged.
 
 ## Differences from other Sonarr images
 
@@ -66,7 +66,7 @@ by DHI base digest bumps without waiting for an upstream release.
 - Framework-dependent on the DHI ASP.NET Core runtime, not self-contained; Debian 13 (glibc), no shell, no s6, no root init.
 - Runs as `99:100`, read-only root, `/config` volume and a `/tmp` tmpfs. No `PUID`/`PGID`, no `UMASK`.
 - The built-in updater is disabled (`package_info` sets `UpdateMethod=docker`); update by pulling a new image.
-- The RID list is narrowed to linux-x64/arm64 at build time (KD-005). The only vulnerable dependency, `SixLabors.ImageSharp` 3.1.12, is upstream's and is **not** patched here because the fixed release needs a Six Labors licence key (KD-004).
+- The RID list is narrowed to linux-x64/arm64 at build time (KD-005). Vulnerable dependencies pinned by upstream are **not** patched here (KD-004, KD-015, KD-016).
 - No `HEALTHCHECK` and no shell for Custom Script connections (KD-010).
 
 ## Licence and source offer
@@ -82,3 +82,4 @@ the same licence as upstream Sonarr, because the built image is a combined work 
   licence text and a source pointer are in `/usr/share/doc/sonarr/notices/`. You may replace the binary with your own build.
 - **Third-party notices.** Every NuGet package's licence, NOTICE and nuspec files and the frontend's npm licence files are under
   `/usr/share/doc/sonarr/third-party/`, with `yarn.lock` and the NuGet lockfiles beside them.
+- **SixLabors.ImageSharp 3.1.12** is under the Six Labors Split License 1.0, not a plain open-source licence: which licence applies depends on how it is consumed. Its text is shipped with the other NuGet notices.
