@@ -66,10 +66,13 @@ RUN set -eux \
  && printf 'UpdateMethod=docker\nBranch=develop\nPackageVersion=%s\nPackageAuthor=D10Scot/sonarr-hardened\n' "${ver}" > /out/app/package_info \
  && printf 'Sonarr %s, commit %s\nUpstream source: https://github.com/Sonarr/Sonarr/tree/%s\nBuild recipe, patches and lockfiles: https://github.com/D10Scot/sonarr-hardened\n' \
       "${APP_VERSION}" "${APP_COMMIT}" "${APP_COMMIT}" > /out/SOURCE \
- && mkdir -p /out/licenses-nuget /out/config \
- && (cd /nuget && find . -maxdepth 4 -type f \( -iname 'LICEN[CS]E*' -o -iname 'NOTICE*' -o -iname 'COPYING*' -o -iname 'THIRD-PARTY*' -o -iname '*.nuspec' \) -printf '%P\n' > /tmp/lics) \
+ && mkdir -p /out/licenses-nuget /out/config
+# NuGet licence files, copied with paths relative to the package root so the notices' paths resolve.
+WORKDIR /nuget
+RUN set -eux \
+ && find . -maxdepth 4 -type f \( -iname 'LICEN[CS]E*' -o -iname 'NOTICE*' -o -iname 'COPYING*' -o -iname 'THIRD-PARTY*' -o -iname '*.nuspec' \) -printf '%P\n' > /tmp/lics \
  && test -s /tmp/lics \
- && (cd /nuget && while read -r f; do cp --parents "${f}" /out/licenses-nuget/; done < /tmp/lics) \
+ && while read -r f; do cp --parents "${f}" /out/licenses-nuget/; done < /tmp/lics \
  && { set -- /out/licenses-nuget/openur.ffprobestatic/*/openur.ffprobestatic.nuspec; test -f "$1" || { echo "ffprobe nuspec is not where notices/ffprobe-NOTICE.txt says" >&2; exit 1; }; }
 
 # Runtime: DHI ASP.NET Core 10 on Debian 13 (glibc, ICU, no shell, no package manager). The framework is patched by base digest bumps.
