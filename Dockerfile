@@ -6,7 +6,7 @@ ARG APP_COMMIT=03f822c78293981e6e1459fbce59d11476b2107f
 
 # Stage 1 (DHI node -dev, which also ships git and yarn 1.22.22): fetch the pinned upstream source, fail unless the tag still
 # resolves to APP_COMMIT, then build the frontend from yarn.lock in frozen mode. Dependency install scripts are skipped.
-FROM dhi.io/node:24.22.3-debian13-dev@sha256:9c9d2565d86bd16e4c0d41d0579dd1f8ac21c315dd643b756d57ed434bf4112c AS source
+FROM dhi.io/node:24.22.3-debian13-dev@sha256:75d0a7b74a0b0a1c1d4ade58f26405c79120b3e2477f4f3c9e49e7ce830246ef AS source
 ARG APP_VERSION
 ARG APP_COMMIT
 WORKDIR /src
@@ -73,7 +73,7 @@ RUN set -eux \
  && { set -- /out/licenses-nuget/openur.ffprobestatic/*/openur.ffprobestatic.nuspec; test -f "$1" || { echo "ffprobe nuspec is not where notices/ffprobe-NOTICE.txt says" >&2; exit 1; }; }
 
 # Runtime: DHI ASP.NET Core 10 on Debian 13 (glibc, ICU, no shell, no package manager). The framework is patched by base digest bumps.
-FROM dhi.io/aspnetcore:10.0.15-debian13@sha256:0f83acf55ac7499c9b46111fac6f8753ffdfec5809e115154866b9ec5311492a
+FROM dhi.io/aspnetcore:10.0.16-debian13@sha256:e6e78047cc75887e73e2bf5f46be890244da32f93fff9c5f6bb2afe459f49fd0
 ARG APP_VERSION
 ARG APP_COMMIT
 LABEL org.opencontainers.image.source="https://github.com/D10Scot/sonarr-hardened" \
