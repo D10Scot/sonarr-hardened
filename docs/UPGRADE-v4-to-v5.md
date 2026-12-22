@@ -281,7 +281,8 @@ Tested: Docker named volumes, arm64, SQLite, a synthetic library (6 series, 165 
 
 **Not tested:**
 
-- **amd64:** <!-- AMD64-RESULT: to be settled from the native CI run -->
+- **Upgrade and rollback on amd64.** The image is smoke-tested on native amd64 (CI run 51054223920, a throwaway branch), but the
+  upgrade and rollback were run on arm64 only. Under QEMU emulation the amd64 image does not start.
 - PostgreSQL, a bind-mounted `/config` (for example an Unraid appdata path), large libraries and how long their migration takes.
 - Real indexers, download clients, notifications, grabs and imports of new downloads.
 - The web UI in a browser, a real reverse proxy, a successful OIDC sign-in, the client programs themselves.

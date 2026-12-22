@@ -7,6 +7,15 @@ port="${PORTS%%,*}"
 base="http://127.0.0.1:${port}"
 fail() { echo "smoke: $*" >&2; exit 1; }
 status() { curl -s --max-time 10 -o /dev/null -w '%{http_code}' "$@" || true; }
+# A stuck docker daemon must not hang the job. coreutils `timeout` is not on macOS, so python3 does it everywhere.
+bounded() {
+  python3 -I -c 'import subprocess, sys
+try:
+    sys.exit(subprocess.run(sys.argv[2:], timeout=int(sys.argv[1])).returncode)
+except subprocess.TimeoutExpired:
+    print(f"smoke: {sys.argv[2]} {sys.argv[3]} did not finish within {sys.argv[1]}s", file=sys.stderr)
+    sys.exit(124)' "$@"
+}
 
 # /ping answers 200 "OK" when its database query succeeds (upstream caches the result for a few seconds).
 ping="$(curl -fsS --max-time 10 "${base}/ping")" || fail "/ping did not answer 200"
@@ -20,7 +29,7 @@ page="$(curl -fsS --max-time 10 "${base}/login" || true)"
 grep -qi '<html' <<<"${page}" || fail "the login page did not serve HTML (frontend build missing?)"
 
 # The key is read from the config volume (the image has no shell).
-key="$(docker cp "${CONTAINER}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\([0-9a-f]*\)</ApiKey>.*:\1:p')" || fail "could not copy /config/config.xml out of the container"
+key="$(bounded 20 docker cp "${CONTAINER}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\([0-9a-f]*\)</ApiKey>.*:\1:p')" || fail "could not copy /config/config.xml out of the container (docker cp failed or timed out)"
 [ -n "${key}" ] || fail "no ApiKey in /config/config.xml"
 
 init="$(curl -s --max-time 10 -w '\n%{http_code}' "${base}/initialize.json")" || fail "/initialize.json did not answer"
@@ -33,7 +42,7 @@ got="$(printf 'X-Api-Key: %s\n' "${key}" | status -H @- "${base}/api/v3/system/s
 [ "${got}" = 200 ] || fail "API with the configured key answered ${got}, not 200"
 
 # The prebuilt ffprobe, a native binary, starts under --read-only --cap-drop ALL as 99:100.
-v="$(docker exec "${CONTAINER}" /app/sonarr/bin/ffprobe -version)" || fail "ffprobe did not start as the app user"
+v="$(bounded 20 docker exec "${CONTAINER}" /app/sonarr/bin/ffprobe -version)" || fail "ffprobe did not start as the app user (docker exec failed or timed out)"
 [[ "${v}" == "ffprobe version"* ]] || fail "ffprobe did not start as the app user"
 # It is the LGPL build the notices describe (no --enable-gpl).
 grep -q -- "--enable-libdav1d" <<<"${v}" || fail "ffprobe lacks libdav1d, not the build the notices describe"
