@@ -3,7 +3,7 @@
 - **Mode:** S (source build)
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
 - **Known blocker:** the vulnerability gate fails on vite, cross-spawn and probe-image-size from upstream's `yarn.lock` (known-defects KD-016), so nothing can be published and pull request 1's own smoke job has not run.
-- **Smoke test:** passed on native amd64 and arm64 in CI run 51054223920, a throwaway branch: commit 7fc1c8f plus five temporary, unapproved ignore entries to get past the scan, never to be merged. Smoke script changes made since then have run on arm64 under Docker Desktop only.
+- **Smoke test:** passed on native amd64 and arm64 in CI run 51054223920, a throwaway branch: commit 7fc1c8f plus five temporary, unapproved ignore entries to get past the scan, never to be merged. It passed again on both in run 51059424463, another throwaway branch: commit 7d5927c plus changes to the two ignore files only. A later rewording of one failure message has run on arm64 under Docker Desktop only.
 - **Vulnerability exceptions:** seven, approved by the repository owner and expiring 2027-03-22 (four ImageSharp, KD-004; two react-router and one ws, KD-016).
 - **Image:** `ghcr.io/d10scot/sonarr`
 - **Version line: v5 pre-releases, accepted by the owner.** This builds Sonarr **v5 (.NET 10), which upstream publishes only as
@@ -73,6 +73,7 @@ services:
       - /tmp:size=256m,mode=1777
     environment:
       SONARR__AUTH__METHOD: Forms   # External only as Forward-auth describes
+      SONARR__SERVER__ALLOWEDHOSTS: "sonarr.example.org,sonarr"   # your public name, and the name API clients use
     volumes:
       - sonarr-config:/config
       - /path/to/tv:/tv
