@@ -9,6 +9,7 @@ service and the image URLs from the fixtures below. It never opens an outbound c
 The container still resolves skyhook.sonarr.tv in DNS (Sonarr's certificate callback does so even with validation off).
 """
 import base64
+import http.client
 import http.cookiejar
 import http.server
 import io
@@ -64,12 +65,16 @@ def tiff(width, height):
     return b"II*\x00" + struct.pack("<I", 8) + ifd + struct.pack("<HHH", 8, 8, 8) + pixels
 
 
-# A 40x60 JPEG and a 32x20 lossless WebP, one flat colour each (the standard library cannot encode either).
+# A 40x60 JPEG and a 32x20 lossless WebP, one flat colour each, embedded because the standard library cannot encode
+# either. Made with Pillow 13.0.0 (another libjpeg or libwebp may give different bytes):
+#   c = lambda size: Image.new("RGB", size, (40, 90, 160))
+#   c((40, 60)).save("p.jpg", "JPEG", quality=50, optimize=True); c((32, 20)).save("f.webp", "WEBP", lossless=True)
+#   then base64 of each file
 JPEG = base64.b64decode(
     "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxl"
-    "Z2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAA8ACgDASIA"
-    "AhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAQF/8QAFBEBAAAAAAAA"
-    "AAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AkANRAAAAAAAAAAAAAAAAAAAAAAA//9k=")
+    "Z2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAA8ACgDASIAAhEB"
+    "AxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAQF/8QAFBEBAAAAAAAAAAAA"
+    "AAAAAAAAAP/aAAwDAQACEQMRAD8AkANRAAAAAAAAAAAAAAAAAAAAAAA//9k=")
 WEBP = base64.b64decode("UklGRh4AAABXRUJQVlA4TBEAAAAvH8AEAAdQraIUtP+BiOh/AAA=")
 IMAGES = {
     "/poster.jpg": ("image/jpeg", JPEG),
@@ -90,6 +95,7 @@ EXPECTED = {
     "fanart-360.jpg": (576, 360), "fanart-180.jpg": (288, 180),
 }
 served = set()
+tunnels = []  # metadata connections the proxy accepted, whether or not a request followed
 
 
 def show(tvdb_id):
@@ -123,6 +129,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             self.reply(502)
             return
+        tunnels.append(self.path)
         self.send_response(200)
         self.end_headers()
         self.connection = self.tls.wrap_socket(self.connection, server_side=True)
@@ -147,14 +154,21 @@ class Proxy(http.server.BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
 
+def run(what, seconds, args):
+    try:
+        return subprocess.run(args, capture_output=True, timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return fail(f"{what} did not finish within {seconds}s")
+
+
 def docker(*args):
-    return subprocess.run(["docker", *args], capture_output=True, timeout=30)
+    return run(f"docker {args[0]}", 20, ["docker", *args])
 
 
 def start_proxy(workdir):
     cert, key = f"{workdir}/cert.pem", f"{workdir}/key.pem"
-    made = subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                           "-subj", f"/CN={METADATA_HOST}", "-keyout", key, "-out", cert], capture_output=True)
+    made = run("openssl req", 20, ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                                   "-subj", f"/CN={METADATA_HOST}", "-keyout", key, "-out", cert])
     if made.returncode != 0:
         fail("openssl could not make the fixture proxy's certificate")
     Proxy.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -194,6 +208,8 @@ def check_signed_in_ui(user, password):
             final, page = response.geturl(), response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         fail(f"signing in to the UI answered {error.code}")
+    except (OSError, http.client.HTTPException) as error:
+        fail(f"signing in to the UI did not get an answer ({getattr(error, 'reason', error)})")
     if "/login" in final:
         fail("form login did not open the UI")
     scripts = [piece.split('"')[0] for piece in page.split('src="')[1:] if ".js" in piece.split('"')[0]]
@@ -205,6 +221,8 @@ def check_signed_in_ui(user, password):
                 kind, size = response.headers.get_content_type(), len(response.read())
         except urllib.error.HTTPError as error:
             fail(f"the UI's JavaScript answered {error.code} (frontend build missing?)")
+        except (OSError, http.client.HTTPException) as error:
+            fail(f"the UI's JavaScript did not arrive ({getattr(error, 'reason', error)})")
         if "javascript" not in kind or size == 0:
             fail(f"the UI's JavaScript came back as {kind}, {size} bytes")
 
@@ -263,6 +281,9 @@ def main():
             def reach(tvdb_id=tvdb_id):
                 if tvdb_id in served:
                     return "the fixture proxy did answer the metadata request"
+                if tunnels:  # The proxy name works, so what failed is what Sonarr does next inside the tunnel.
+                    return (f"Sonarr reached the fixture proxy but sent no metadata request: the container has to resolve "
+                            f"{METADATA_HOST} in DNS (Sonarr's certificate check looks it up)")
                 return f"the container could not reach the fixture proxy at {proxy_host}:{proxy_port}"
 
             added = api("POST", "series", {"tvdbId": tvdb_id, "title": show(tvdb_id)["title"], "qualityProfileId": profile,

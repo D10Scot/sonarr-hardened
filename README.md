@@ -2,7 +2,8 @@
 
 - **Mode:** S (source build)
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
-- **Known blocker:** the vulnerability gate fails on vite, cross-spawn and probe-image-size from upstream's `yarn.lock` (known-defects KD-016), so nothing can be published and the CI smoke test has never run.
+- **Known blocker:** the vulnerability gate fails on vite, cross-spawn and probe-image-size from upstream's `yarn.lock` (known-defects KD-016), so nothing can be published and pull request 1's own smoke job has not run.
+- **Smoke test:** passed on native amd64 and arm64 in CI run 51054223920, a throwaway branch: commit 7fc1c8f plus five temporary, unapproved ignore entries to get past the scan, never to be merged. Smoke script changes made since then have run on arm64 under Docker Desktop only.
 - **Vulnerability exceptions:** seven, approved by the repository owner and expiring 2027-03-22 (four ImageSharp, KD-004; two react-router and one ws, KD-016).
 - **Image:** `ghcr.io/d10scot/sonarr`
 - **Version line: v5 pre-releases, accepted by the owner.** This builds Sonarr **v5 (.NET 10), which upstream publishes only as
@@ -31,7 +32,7 @@ docker run -d --name sonarr \
   ghcr.io/d10scot/sonarr:latest
 ```
 
-Compose equivalent:
+Compose equivalent, for a container you reach directly (not behind a sign-in proxy):
 
 ```yaml
 services:
@@ -52,7 +53,37 @@ volumes:
   sonarr-config:
 ```
 
-Verify before running: [docs/VERIFY.md](docs/VERIFY.md).
+Verify before running: [docs/VERIFY.md](docs/VERIFY.md). No image is published yet.
+
+**Coming from Sonarr v4?** Read [docs/UPGRADE-v4-to-v5.md](docs/UPGRADE-v4-to-v5.md) first: the database change is one-way,
+and None and Basic logins change.
+
+**Behind a proxy that does your sign-in (`External`)?** Publish no port: anyone who reaches Sonarr without the proxy gets the
+API key. Do not use the examples above. Use this one, and read [Forward-auth](docs/UPGRADE-v4-to-v5.md#forward-auth):
+
+```yaml
+services:
+  sonarr:
+    image: ghcr.io/d10scot/sonarr:latest   # pin by digest
+    read_only: true
+    user: "99:100"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges=true"]
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    environment:
+      SONARR__AUTH__METHOD: Forms   # External only as Forward-auth describes
+    volumes:
+      - sonarr-config:/config
+      - /path/to/tv:/tv
+      - /path/to/downloads:/downloads
+    networks: [sonarr-proxy]   # your proxy joins this network; no "ports:" on purpose
+volumes:
+  sonarr-config:
+networks:
+  sonarr-proxy:
+    name: sonarr-proxy
+```
 
 ## How patches arrive
 
