@@ -3,6 +3,10 @@
 For someone running Sonarr v4 in Docker. Tested from `linuxserver/sonarr` 4.0.20.3014 to v5.0.0.3190, on arm64, with a small
 synthetic SQLite library. Read [Limits](#limits) first. v5 is a pre-release line.
 
+- **On macOS use zsh, the default shell. Do not paste these commands into macOS's `/bin/bash` (3.2)**: it can silently damage a
+  long function as you paste it.
+- **These notes cover `/config` in a named Docker volume only, not a host folder** (a bind mount, for example an Unraid appdata
+  path). The backup and rollback commands refuse one. Do not go on without backups.
 - **The database change is one-way** (schema 217 to 241). v4 cannot use the upgraded database: see [Rollback](#rollback).
 - **v5 takes no backup of its own** before it changes the database. Take both backups below.
 - **None and Basic logins become a login form**: see [Login](#login-changes-on-upgrade).
@@ -11,8 +15,8 @@ synthetic SQLite library. Read [Limits](#limits) first. v5 is a pre-release line
 
 ## Set these first
 
-Run everything from one empty directory, where the backups are written. Paste the two blocks below first, and **again in
-every new terminal**, after going back to that directory. They work in bash and in zsh.
+Run everything from one empty directory, where the backups are written. Paste the three blocks in this section first (variables, shell check, helpers), and **again in
+every new terminal**, after going back to that directory. Use zsh, or bash 4 or newer.
 
 Change these to match your system:
 
@@ -37,28 +41,43 @@ NEW=ghcr.io/d10scot/sonarr@sha256:DIGEST
 TOOL=lscr.io/linuxserver/sonarr@sha256:cc6192b35a9e29b784f7ea5f5d0aed048efbecc31289283c502814c51cb56ec7
 ```
 
+Check your shell first. If this prints `STOP`, type `zsh` and begin again in it:
+
+```sh
+[ "${BASH_VERSINFO:-9}" -ge 4 ] && echo "shell OK" || echo "STOP: bash older than 4 can damage pasted functions. Use zsh."
+```
+
 Then these helpers. They change nothing by themselves.
 
 - `check_config` refuses unless `CONFIG` is an existing volume and is the one your v4 container has at `/config`.
 - `sonarr_api CONTAINER PATH` calls Sonarr from a short-lived container that shares `CONTAINER`'s network, so it needs no
   published port. The API key is read from that container and handed to `curl` on standard input, so it is on no command line.
   The current directory is readable inside as `/backup`.
-- `series_count` and `sonarr_versions` use it.
+- `url_base CONTAINER` prints your URL Base (such as `/sonarr`), or nothing. `sonarr_api` uses it.
+- `series_count` and `sonarr_versions` use `sonarr_api`.
 - `start_sonarr` runs `docker run -d` with a port on this machine only, or, if `EXTERNAL=yes`, on `NET` with no port.
 
 ```sh
 check_config() {
   docker volume inspect "${CONFIG}" >/dev/null 2>&1 ||
-    { echo "REFUSED: there is no volume named '${CONFIG}'. Nothing was changed."; return 1; }
+    { echo "REFUSED: there is no volume named '${CONFIG}'. A host folder is not covered. Nothing was changed."; return 1; }
   [ "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/config"}}{{.Name}}{{end}}{{end}}' "${OLD}")" = "${CONFIG}" ] ||
-    { echo "REFUSED: '${CONFIG}' is not the volume that '${OLD}' has at /config. Nothing was changed."; return 1; }
+    { echo "REFUSED: '${CONFIG}' is not the volume that '${OLD}' has at /config (if '${OLD}' is gone, use rollback B)." \
+        "Nothing was changed."; return 1; }
+}
+url_base() {
+  local b
+  b="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${1}" | grep -i '^SONARR__SERVER__URLBASE=' | cut -d= -f2-)"
+  [ -n "${b}" ] || b="$(docker cp "${1}:/config/config.xml" - | tar -xOf - | sed -n 's|.*<UrlBase>\(.*\)</UrlBase>.*|\1|p')"
+  b="${b#/}"; b="${b%/}"
+  printf '%s' "${b:+/${b}}"
 }
 sonarr_api() {
   local c="$1" p="$2"; shift 2
   docker cp "${c}:/config/config.xml" - | tar -xOf - |
     sed -n 's|.*<ApiKey>\(.*\)</ApiKey>.*|header = "X-Api-Key: \1"|p' |
     docker run --rm -i --network "container:${c}" -v "${PWD}:/backup:ro" --entrypoint curl "${TOOL}" \
-      --config - -fsS "$@" "http://127.0.0.1:8989${p}"
+      --config - -fsS "$@" "http://127.0.0.1:8989$(url_base "${c}")${p}"
 }
 series_count() { sonarr_api "$1" /api/v3/series | grep -o '"titleSlug"' | wc -l; }
 sonarr_versions() {
@@ -119,12 +138,13 @@ backup_zip() {
   for i in $(seq 60); do
     sleep 2
     new="$(docker exec "${OLD}" ls -t /config/Backups/manual 2>/dev/null | head -1)"
+    [ -n "${new}" ] || continue
     printf '%s\n' "${before}" | grep -qxF -- "${new}" && continue
     (umask 077; docker cp "${OLD}:/config/Backups/manual/${new}" - | tar -xOf - > "${new}.partial")
     docker run --rm --network none -v "${PWD}:/backup:ro" --entrypoint sh "${TOOL}" -c \
       'unzip -tqq "$1" >/dev/null && l="$(unzip -lq "$1")" && echo "$l" | grep -q " sonarr.db$" && echo "$l" | grep -q " config.xml$"' \
       sh "/backup/${new}.partial" 2>/dev/null || continue
-    mv "${new}.partial" "${new}"; F="${new}"; echo "OK: saved ${F}"; return 0
+    mv "${new}.partial" "${new}" && F="${new}" && echo "OK: saved ${F}" && return 0
   done
   [ -n "${new}" ] && rm -f "${new}.partial"
   echo "REFUSED: no new, complete backup zip appeared. Do not go on."; return 1
@@ -148,8 +168,9 @@ backup_config() {
   local a=sonarr-v4-config.tar.gz
   check_config || return 1
   [ -e "${a}" ] && { echo "REFUSED: ${a} already exists here. It was not touched."; return 1; }
-  docker container inspect "${V5}" >/dev/null 2>&1 &&
-    { echo "REFUSED: ${V5} exists, so /config may already be upgraded. No archive written."; return 1; }
+  [ -z "$(docker ps -a --filter "volume=${CONFIG}" --format '{{.Names}}' | grep -vxF -- "${OLD}")" ] ||
+    { echo "REFUSED: containers other than ${OLD} use ${CONFIG} (see docker ps -a), so /config may already be upgraded." \
+        "No archive written."; return 1; }
   [ "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "${OLD}")" = "exited 0" ] ||
     { echo "REFUSED: ${OLD} is not stopped cleanly (exit code 0). No archive written."; return 1; }
   (umask 077; docker run --rm --network none --user 0:0 -v "${CONFIG}:/config:ro" --entrypoint tar "${TOOL}" \
@@ -161,7 +182,8 @@ backup_config() {
   (umask 077; docker run --rm --network none -v "${PWD}:/backup:ro" -w /backup --entrypoint sha256sum "${TOOL}" \
     "${a}" > "${a}.sha256") &&
   echo "OK: saved ${a} and its checksum" ||
-    { echo "REFUSED: the copy is incomplete or lacks sonarr.db and config.xml. Do not go on."; return 1; }
+    { echo "REFUSED: the copy is incomplete or lacks sonarr.db and config.xml. Do not go on." \
+        "Delete any ${a}.partial: it holds secrets."; return 1; }
 }
 backup_config
 ```
@@ -183,7 +205,7 @@ With the wrong owner the container **stays running but never serves**: `/ping` d
 `AppFolder /config is not writable`, and a restart policy does not react. Run the `chown`, then `docker restart "${V5}"`.
 
 Start v5 with v4 still stopped. Keep every media path as it was, and add your downloads mount if you have one. If you set
-`SONARR__AUTH__METHOD` on v4, add the same `-e` here.
+`SONARR__AUTH__METHOD` or `SONARR__SERVER__URLBASE` on v4, add the same `-e` here.
 
 ```sh
 check_config && start_sonarr --name "${V5}" --read-only --tmpfs /tmp:size=256m,mode=1777 \
@@ -212,10 +234,10 @@ Expect JSON with `"status": "OK"`; then `"version":"5.0.0.3190` and `"migrationV
 before the upgrade, and not 0 unless your library is empty. `/ping` alone is not proof of a healthy database: it stayed green
 with the database emptied underneath a running container.
 
-`External` users, also check that this machine gets no answer on the old port. Expect `000`:
+Then ask from this machine, on the port. Expect `200` with `EXTERNAL=no`. With `EXTERNAL=yes` expect `000`: nothing may answer.
 
 ```sh
-curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:${PORT}/ping"
+curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:${PORT}$(url_base "${V5}")/ping"
 ```
 
 ## Login changes on upgrade
@@ -297,7 +319,7 @@ Check what a direct request gets, from inside that network:
 docker run --rm --network sonarr-proxy --entrypoint curl "${TOOL}" -s -o /dev/null -w '%{http_code}\n' http://sonarr:8989/initialize.json
 ```
 
-Expect `302` with Forms (sent to the login page). With External it is `200`, which means this caller was just given the API key.
+With a URL Base, put it before `/initialize.json`. Expect `302` with Forms (sent to the login page). With External it is `200`, which means this caller was just given the API key.
 
 ## Known bugs in v5.0.0.3190
 
@@ -347,7 +369,7 @@ writes to the database as it goes. Restore one of your backups.
 Either route loses everything recorded after the backup: series added or removed, monitoring and settings changes, history and
 blocklist. **File changes v5 made to your media (imports, renames, upgrades, deletes) are not undone.**
 
-Paste the two blocks under [Set these first](#set-these-first) again if this is a new terminal, set `EXTERNAL`, and go to the
+Paste the three blocks under [Set these first](#set-these-first) again if this is a new terminal, set `EXTERNAL`, and go to the
 directory that holds the backups.
 
 ### A. Put the cold copy back (preferred)
@@ -375,6 +397,10 @@ restore_config() {
       { echo "FAILED while restoring: /config is incomplete. Fix the cause and run restore_config again."; exit 1; }'
 }
 ```
+
+**If you do not see `RESTORED`, run `restore_config` again before starting anything.** An interrupted restore (for example
+Ctrl-C) can leave `/config` empty without a message, and v4 would then start a new, empty library. If it says a container is
+still running, wait for the interrupted one to stop (`docker ps`).
 
 Then start v4 again, **only if the restore succeeded**. Which line depends on what your old container publishes, because
 **`docker start` brings it back with the same ports**:
@@ -432,7 +458,7 @@ Your old API key and login come back. The restore button in the web UI was not t
 ## Limits
 
 Tested: Docker named volumes only, arm64, SQLite, a synthetic library (6 series, 165 episodes, 18 generated files), Docker Desktop. The rewritten backup, upgrade
-and rollback commands were pasted into zsh and bash 3.2 on macOS with 1 series; the 6-series library was used with an earlier
+and rollback commands were pasted into zsh on macOS and into bash 5 with 1 series; the 6-series library was used with an earlier
 version of them.
 
 **Not tested:**
@@ -442,6 +468,7 @@ version of them.
 - **A bind-mounted `/config`** (a host folder, for example an Unraid appdata path): only named volumes were tested. Untested
   advice: the folder and everything in it must be owned by user 99, group 100, before v5 starts.
   The commands above do not work with a host folder: `check_config` refuses anything but a named volume.
+- A Sonarr port inside the container other than 8989, or an SSL-only setup: the helpers call plain HTTP on 8989.
 - PostgreSQL, large libraries and how long their migration takes.
 - Real indexers, download clients, notifications, grabs and imports of new downloads.
 - The web UI in a browser, a real reverse proxy, a successful OIDC sign-in, the client programs themselves.
