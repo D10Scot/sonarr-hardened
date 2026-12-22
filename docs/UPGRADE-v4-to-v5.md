@@ -7,22 +7,72 @@ synthetic SQLite library. Read [Limits](#limits) first. v5 is a pre-release line
 - **v5 takes no backup of its own** before it changes the database. Take both backups below.
 - **None and Basic logins become a login form**: see [Login](#login-changes-on-upgrade).
 - **If a proxy does your sign-in** (`External`), read [Forward-auth](#forward-auth) before you start v5, and **publish no
-  port**: follow the `External` steps below wherever they differ.
+  port for Sonarr**, whatever another example here or elsewhere says.
 
 ## Set these first
 
-Every command below uses these names. Change the first four (and `NET` if you use `External`) to match your system, and run everything from one empty directory,
-where the backups are written. In a new terminal, set them again and go back to that directory first.
+Run everything from one empty directory, where the backups are written. Paste the two blocks below first, and **again in
+every new terminal**, after going back to that directory. They work in bash and in zsh.
+
+Change these to match your system:
+
+| Name | Meaning |
+|---|---|
+| `OLD` | your v4 container |
+| `CONFIG` | the volume mounted at its `/config` |
+| `TV` | your media, mounted at `/tv` as before |
+| `PORT` | the port on this machine |
+| `V5` | name for the new container |
+| `NET` | only for `External`: the Docker network your proxy is on |
+| `NEW` | the image; no image is published yet, so take the digest from a verified release |
 
 ```sh
-OLD=sonarr              # your v4 container
-CONFIG=sonarr-config    # the volume mounted at its /config
-TV=/path/to/tv          # your media, mounted at /tv as before
-PORT=8989               # the port on this machine
-V5=sonarr-v5            # name for the new container
-NET=sonarr-proxy        # External only: the Docker network your proxy is on
+OLD=sonarr
+CONFIG=sonarr-config
+TV=/path/to/tv
+PORT=8989
+V5=sonarr-v5
+NET=sonarr-proxy
+NEW=ghcr.io/d10scot/sonarr@sha256:DIGEST
 TOOL=lscr.io/linuxserver/sonarr@sha256:cc6192b35a9e29b784f7ea5f5d0aed048efbecc31289283c502814c51cb56ec7
-NEW=ghcr.io/d10scot/sonarr@sha256:DIGEST   # no image is published yet; take the digest from a verified release
+```
+
+Then these helpers. They change nothing by themselves.
+
+- `check_config` refuses unless `CONFIG` is an existing volume and is the one your v4 container has at `/config`.
+- `sonarr_api CONTAINER PATH` calls Sonarr from a short-lived container that shares `CONTAINER`'s network, so it needs no
+  published port. The API key is read from that container and handed to `curl` on standard input, so it is on no command line.
+  The current directory is readable inside as `/backup`.
+- `series_count` and `sonarr_versions` use it.
+- `start_sonarr` runs `docker run -d` with a port on this machine only, or, if `EXTERNAL=yes`, on `NET` with no port.
+
+```sh
+check_config() {
+  docker volume inspect "${CONFIG}" >/dev/null 2>&1 ||
+    { echo "REFUSED: there is no volume named '${CONFIG}'. Nothing was changed."; return 1; }
+  [ "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/config"}}{{.Name}}{{end}}{{end}}' "${OLD}")" = "${CONFIG}" ] ||
+    { echo "REFUSED: '${CONFIG}' is not the volume that '${OLD}' has at /config. Nothing was changed."; return 1; }
+}
+sonarr_api() {
+  local c="$1" p="$2"; shift 2
+  docker cp "${c}:/config/config.xml" - | tar -xOf - |
+    sed -n 's|.*<ApiKey>\(.*\)</ApiKey>.*|header = "X-Api-Key: \1"|p' |
+    docker run --rm -i --network "container:${c}" -v "${PWD}:/backup:ro" --entrypoint curl "${TOOL}" \
+      --config - -fsS "$@" "http://127.0.0.1:8989${p}"
+}
+series_count() { sonarr_api "$1" /api/v3/series | grep -o '"titleSlug"' | wc -l; }
+sonarr_versions() {
+  sonarr_api "$1" /api/v3/system/status | tr -d ' \n' | grep -oE '"(version|migrationVersion)":"?[0-9.]+'
+}
+start_sonarr() {
+  case "${EXTERNAL}" in
+    yes)
+      docker network inspect "${NET}" >/dev/null 2>&1 || docker network create "${NET}"
+      docker run -d --network "${NET}" --network-alias sonarr "$@" ;;
+    no) docker run -d -p "127.0.0.1:${PORT}:8989" "$@" ;;
+    *) echo "REFUSED: set EXTERNAL=yes or EXTERNAL=no first (see the next section)"; return 1 ;;
+  esac
+}
 ```
 
 ## Is your sign-in `External`?
@@ -31,162 +81,141 @@ Check before you stop v4. Neither command prints a secret:
 
 ```sh
 docker exec "${OLD}" grep -o '<AuthenticationMethod>[^<]*' /config/config.xml
-# External users see: <AuthenticationMethod>External
 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${OLD}" | grep -i '__AUTH__METHOD'
-# no output unless you set the method in the environment, which then overrides the saved one
 ```
 
-If it is `External`, **never publish a port for Sonarr**, whatever another example here or elsewhere says: anyone who reaches
-it gets the API key. Wherever these notes have an `External` variant of a command, use that one.
-
-The variants call Sonarr from a short-lived container with this function. It reads the API key from the named container and
-hands it to `curl` on standard input, so the key is on no command line, where `docker inspect` and the process list would show
-it. Define it now, and again in a new terminal:
+You are an `External` user if the first prints `<AuthenticationMethod>External`, or the second prints `External` (a method set
+in the environment overrides the saved one, and prints nothing if you set none). Then paste:
 
 ```sh
-# usage: keyed_curl <container that has the key> <docker network> <curl arguments>
-# the current directory is readable inside as /backup
-keyed_curl() {
-  local c="$1" n="$2"; shift 2
-  docker cp "${c}:/config/config.xml" - | tar -xOf - |
-    sed -n 's|.*<ApiKey>\(.*\)</ApiKey>.*|header = "X-Api-Key: \1"|p' |
-    docker run --rm -i --network "${n}" -v "${PWD}:/backup:ro" --entrypoint curl "${TOOL}" --config - "$@"
-}
+EXTERNAL=yes
 ```
+
+Otherwise:
+
+```sh
+EXTERNAL=no
+```
+
+**`External` users: never publish a port for Sonarr.** Anyone who reaches it gets the API key.
 
 ## Back up
 
-Note how many series you have, to compare afterwards:
+Note how many series you have, to compare afterwards. It must not be 0 unless your library is empty:
 
 ```sh
-curl -fsS -H "X-Api-Key: $(docker exec "${OLD}" sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
-  "http://127.0.0.1:${PORT}/api/v3/series" | grep -o '"titleSlug"' | wc -l
-# expect: the number of series
+series_count "${OLD}"
 ```
 
-`External` users, the same from inside v4's own network, whether or not it publishes a port:
+**1. A v4 backup zip**, with v4 running. This asks for a backup, waits up to two minutes for a **new** zip, checks that it is
+complete and holds the database and `config.xml`, and saves it here, readable only by you:
 
 ```sh
-keyed_curl "${OLD}" "container:${OLD}" -fsS http://127.0.0.1:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
-# expect: the number of series
+backup_zip() {
+  local before new i
+  before="$(docker exec "${OLD}" ls /config/Backups/manual 2>/dev/null)"
+  sonarr_api "${OLD}" /api/v3/command -o /dev/null -H 'Content-Type: application/json' -d '{"name":"Backup"}' ||
+    { echo "REFUSED: the backup request failed. No new zip."; return 1; }
+  for i in $(seq 60); do
+    sleep 2
+    new="$(docker exec "${OLD}" ls -t /config/Backups/manual 2>/dev/null | head -1)"
+    printf '%s\n' "${before}" | grep -qxF -- "${new}" && continue
+    (umask 077; docker cp "${OLD}:/config/Backups/manual/${new}" - | tar -xOf - > "${new}.partial")
+    docker run --rm --network none -v "${PWD}:/backup:ro" --entrypoint sh "${TOOL}" -c \
+      'unzip -tqq "$1" >/dev/null && l="$(unzip -lq "$1")" && echo "$l" | grep -q " sonarr.db$" && echo "$l" | grep -q " config.xml$"' \
+      sh "/backup/${new}.partial" 2>/dev/null || continue
+    mv "${new}.partial" "${new}"; F="${new}"; echo "OK: saved ${F}"; return 0
+  done
+  [ -n "${new}" ] && rm -f "${new}.partial"
+  echo "REFUSED: no new, complete backup zip appeared. Do not go on."; return 1
+}
+backup_zip
 ```
 
-**1. A v4 backup zip**, with v4 running:
+**2. A cold copy of `/config`**, with v4 stopped cleanly:
 
 ```sh
-curl -fsS -o /dev/null -H "X-Api-Key: $(docker exec "${OLD}" sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
-  -H 'Content-Type: application/json' -d '{"name":"Backup"}' "http://127.0.0.1:${PORT}/api/v3/command"
-sleep 5
-F=$(docker exec "${OLD}" sh -c 'ls -t /config/Backups/manual | head -1'); docker cp "${OLD}:/config/Backups/manual/${F}" .
-unzip -l "${F}"
-# expect: sonarr.db and config.xml in the list
-```
-
-`External` users, instead of the block above:
-
-```sh
-keyed_curl "${OLD}" "container:${OLD}" -fsS -o /dev/null -H 'Content-Type: application/json' -d '{"name":"Backup"}' \
-  http://127.0.0.1:8989/api/v3/command
-sleep 5
-F=$(docker exec "${OLD}" sh -c 'ls -t /config/Backups/manual | head -1'); docker cp "${OLD}:/config/Backups/manual/${F}" .
-unzip -l "${F}"
-# expect: sonarr.db and config.xml in the list
-```
-
-**2. A cold copy of `/config`**, with v4 stopped:
-
-```sh
-docker update --restart=no "${OLD}"      # so nothing starts v4 against the upgraded database
+docker update --restart=no "${OLD}"
 docker stop -t 60 "${OLD}"
-docker inspect -f '{{.State.ExitCode}}' "${OLD}"
-# expect: 0
-docker run --rm --network none --user 0:0 -v "${CONFIG}:/config:ro" -v "${PWD}:/backup" --entrypoint tar "${TOOL}" \
-  -C /config -czf /backup/sonarr-v4-config.tar.gz .
-shasum -a 256 sonarr-v4-config.tar.gz > sonarr-v4-config.tar.gz.sha256
-ls sonarr-v4-config.tar.gz*
-# expect: the archive and its .sha256 file
 ```
 
-Both files hold your API key and other secrets. Keep them private.
+The first line stops anything from starting v4 against the upgraded database. Then make the copy. This refuses to overwrite an
+existing archive (it may be your only v4 copy), requires `sonarr.db` and `config.xml` inside the new one, reads it to the end,
+and writes the checksum only if all of that worked. Both files are readable only by you:
+
+```sh
+backup_config() {
+  local a=sonarr-v4-config.tar.gz
+  check_config || return 1
+  [ -e "${a}" ] && { echo "REFUSED: ${a} already exists here. It was not touched."; return 1; }
+  docker container inspect "${V5}" >/dev/null 2>&1 &&
+    { echo "REFUSED: ${V5} exists, so /config may already be upgraded. No archive written."; return 1; }
+  [ "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "${OLD}")" = "exited 0" ] ||
+    { echo "REFUSED: ${OLD} is not stopped cleanly (exit code 0). No archive written."; return 1; }
+  (umask 077; docker run --rm --network none --user 0:0 -v "${CONFIG}:/config:ro" --entrypoint tar "${TOOL}" \
+    -C /config -czf - . > "${a}.partial") &&
+  docker run --rm --network none -v "${PWD}:/backup:ro" --entrypoint sh "${TOOL}" -c \
+    'l="$(tar -tzf "$1")" && echo "$l" | grep -qx ./sonarr.db && echo "$l" | grep -qx ./config.xml' \
+    sh "/backup/${a}.partial" &&
+  mv "${a}.partial" "${a}" &&
+  (umask 077; docker run --rm --network none -v "${PWD}:/backup:ro" -w /backup --entrypoint sha256sum "${TOOL}" \
+    "${a}" > "${a}.sha256") &&
+  echo "OK: saved ${a} and its checksum" ||
+    { echo "REFUSED: the copy is incomplete or lacks sonarr.db and config.xml. Do not go on."; return 1; }
+}
+backup_config
+```
+
+Both backups hold your API key and other secrets. Keep them private.
 
 ## Upgrade
 
-`/config` must belong to `99:100`. A linuxserver container run with `PUID=99` and `PGID=100` already does; anything else needs:
+Go on only if both backups printed `OK`.
+
+`/config` must belong to `99:100`. A linuxserver container run with `PUID=99` and `PGID=100` already does; anything else needs
+this, which prints nothing when it works:
 
 ```sh
-docker run --rm --network none --user 0:0 --entrypoint chown -v "${CONFIG}:/config" "${TOOL}" -R 99:100 /config
-# expect: no output
+check_config && docker run --rm --network none --user 0:0 --entrypoint chown -v "${CONFIG}:/config" "${TOOL}" -R 99:100 /config
 ```
 
 With the wrong owner the container **stays running but never serves**: `/ping` does not answer, the log says
-`AppFolder /config is not writable`, and a restart policy does not react. Run the `chown`, then `docker start "${V5}"`.
+`AppFolder /config is not writable`, and a restart policy does not react. Run the `chown`, then `docker restart "${V5}"`.
 
-Start v5 with v4 still stopped. Keep every media path as it was. Add your downloads mount if you have one.
-
-**`External` users: do not run the next command.** Use [the variant without a port](#external-start-without-a-port).
-
-```sh
-docker run -d --name "${V5}" --read-only --tmpfs /tmp:size=256m,mode=1777 -v "${CONFIG}:/config" -v "${TV}:/tv" \
-  --cap-drop ALL --security-opt no-new-privileges=true --user 99:100 --pids-limit 512 --memory 1g \
-  -p "127.0.0.1:${PORT}:8989" "${NEW}"
-```
-
-This publishes the port on this machine only. If your v4 port was reachable from your network, decide how you want to reach v5
-(a proxy is the usual answer) before widening it.
-
-### Check that it worked
-
-```sh
-curl -fsS "http://127.0.0.1:${PORT}/ping"; echo
-# expect: JSON with "status": "OK". If nothing answers after a minute: docker logs "${V5}"
-
-curl -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
-  "http://127.0.0.1:${PORT}/api/v3/system/status" | tr -d ' \n' | grep -oE '"(version|migrationVersion)":"?[0-9.]+'
-# expect: "version":"5.0.0.3190  and  "migrationVersion":241
-
-curl -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
-  "http://127.0.0.1:${PORT}/api/v3/series" | grep -o '"titleSlug"' | wc -l
-# expect: the same number as before the upgrade
-```
-
-`/ping` alone is not proof of a healthy database: it stayed green with the database emptied underneath a running container.
-
-### External: start without a port
-
-The same container with the same hardening, on your proxy's Docker network and with no `-p`. It joins the network under the
-name `sonarr`, so the proxy reaches `http://sonarr:8989`. Create the network only if it does not exist yet. If you set
+Start v5 with v4 still stopped. Keep every media path as it was, and add your downloads mount if you have one. If you set
 `SONARR__AUTH__METHOD` on v4, add the same `-e` here.
 
 ```sh
-docker network create "${NET}"
-docker run -d --name "${V5}" --read-only --tmpfs /tmp:size=256m,mode=1777 -v "${CONFIG}:/config" -v "${TV}:/tv" \
-  --cap-drop ALL --security-opt no-new-privileges=true --user 99:100 --pids-limit 512 --memory 1g \
-  --network "${NET}" --network-alias sonarr "${NEW}"
+check_config && start_sonarr --name "${V5}" --read-only --tmpfs /tmp:size=256m,mode=1777 \
+  -v "${CONFIG}:/config" -v "${TV}:/tv" --cap-drop ALL --security-opt no-new-privileges=true --user 99:100 \
+  --pids-limit 512 --memory 1g "${NEW}"
 ```
 
-This keeps your saved `External`. The compose file under [Forward-auth](#forward-auth) is different: it sets
-`SONARR__AUTH__METHOD: Forms`, which **overrides a saved `External`** and adds a login form. Use that file if you want the
-second sign-in, or change the value to `External` if the points in that section all hold. The checks below work either way.
+- With `EXTERNAL=no` this publishes the port on this machine only. If your v4 port was reachable from your network, decide how
+  you want to reach v5 (a proxy is the usual answer) before widening it.
+- With `EXTERNAL=yes` there is no port. Sonarr is on `NET` under the name `sonarr`, so your proxy reaches `http://sonarr:8989`,
+  and your saved `External` stays in force.
+- The compose file under [Forward-auth](#forward-auth) can be used instead. It sets `SONARR__AUTH__METHOD: Forms`, which
+  **overrides a saved `External`** and adds a login form; change it to `External` only if the points in that section all hold.
 
-The three checks, from a container on the same network:
+### Check that it worked
+
+The same for both. If nothing answers after a minute, see `docker logs "${V5}"`:
 
 ```sh
-sleep 20; keyed_curl "${V5}" "${NET}" -fsS http://sonarr:8989/ping; echo
-# expect: JSON with "status": "OK". If nothing answers after a minute: docker logs "${V5}"
-
-keyed_curl "${V5}" "${NET}" -fsS http://sonarr:8989/api/v3/system/status |
-  tr -d ' \n' | grep -oE '"(version|migrationVersion)":"?[0-9.]+'
-# expect: "version":"5.0.0.3190  and  "migrationVersion":241
-
-keyed_curl "${V5}" "${NET}" -fsS http://sonarr:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
-# expect: the same number as before the upgrade
+sleep 20; sonarr_api "${V5}" /ping; echo
+sonarr_versions "${V5}"
+series_count "${V5}"
 ```
 
-And check that this machine gets no answer on the old port:
+Expect JSON with `"status": "OK"`; then `"version":"5.0.0.3190` and `"migrationVersion":241`; then the same number of series as
+before the upgrade, and not 0 unless your library is empty. `/ping` alone is not proof of a healthy database: it stayed green
+with the database emptied underneath a running container.
+
+`External` users, also check that this machine gets no answer on the old port. Expect `000`:
 
 ```sh
 curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:${PORT}/ping"
-# expect: 000
 ```
 
 ## Login changes on upgrade
@@ -205,8 +234,9 @@ API. Sign in and change it.
 
 ```sh
 docker logs "${V5}" 2>&1 | grep "with the password"
-# expect: one line naming 'sonarr' and its password. No line means no user was created.
 ```
+
+Expect one line naming `sonarr` and its password. No line means no user was created.
 
 No user is created if v4 once had one, even if login was set to None: you need that old password. If you have forgotten it, ask
 for a reset on the login page and read the token from the container log.
@@ -265,9 +295,9 @@ Check what a direct request gets, from inside that network:
 
 ```sh
 docker run --rm --network sonarr-proxy --entrypoint curl "${TOOL}" -s -o /dev/null -w '%{http_code}\n' http://sonarr:8989/initialize.json
-# expect with Forms: 302 (sent to the login page)
-# with External: 200, which means this caller was just given the API key
 ```
+
+Expect `302` with Forms (sent to the login page). With External it is `200`, which means this caller was just given the API key.
 
 ## Known bugs in v5.0.0.3190
 
@@ -277,37 +307,17 @@ unchanged read and save, stores indexer `0`, and the profile then matches nothin
 broken profiles (`"indexerIds":[0]`):
 
 ```sh
-curl -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
-  "http://127.0.0.1:${PORT}/api/v5/releaseprofile"; echo
-# expect: each profile with its "id" and with "indexerIds":[] or a list of real indexer ids
+sonarr_api "${V5}" /api/v5/releaseprofile; echo
 ```
 
-Repair one, giving its `id`. This clears its indexer restriction, so use it only on a profile showing `[0]`:
+Repair one, giving its `id`. This clears its indexer restriction, so use it only on a profile showing `[0]`. Expect `202`:
 
 ```sh
 ID=1
-curl -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
-  "http://127.0.0.1:${PORT}/api/v5/releaseprofile/${ID}" | tr -d '\n' | sed 's/"indexerIds": *\[[^]]*\]/"indexerIds": []/' |
-curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H 'Content-Type: application/json' --data-binary @- \
-  -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
-  "http://127.0.0.1:${PORT}/api/v5/releaseprofile/${ID}"
-# expect: 202
-```
-
-`External` users find and repair them this way:
-
-```sh
-keyed_curl "${V5}" "${NET}" -fsS http://sonarr:8989/api/v5/releaseprofile; echo
-# expect: each profile with its "id" and its "indexerIds"
-```
-
-```sh
-ID=1
-keyed_curl "${V5}" "${NET}" -fsS "http://sonarr:8989/api/v5/releaseprofile/${ID}" |
-  tr -d '\n' | sed 's/"indexerIds": *\[[^]]*\]/"indexerIds": []/' > profile.json
-keyed_curl "${V5}" "${NET}" -s -o /dev/null -w '%{http_code}\n' -X PUT -H 'Content-Type: application/json' \
-  --data-binary @/backup/profile.json "http://sonarr:8989/api/v5/releaseprofile/${ID}"
-# expect: 202
+sonarr_api "${V5}" "/api/v5/releaseprofile/${ID}" > profile.raw &&
+  tr -d '\n' < profile.raw | sed 's/"indexerIds": *\[[^]]*\]/"indexerIds": []/' > profile.json &&
+  sonarr_api "${V5}" "/api/v5/releaseprofile/${ID}" -X PUT -H 'Content-Type: application/json' \
+    --data-binary @/backup/profile.json -o /dev/null -w '%{http_code}\n'
 ```
 
 The next v3 write breaks it again. Saving the profile in the web UI without clearing the indexer field should be refused with
@@ -337,95 +347,93 @@ writes to the database as it goes. Restore one of your backups.
 Either route loses everything recorded after the backup: series added or removed, monitoring and settings changes, history and
 blocklist. **File changes v5 made to your media (imports, renames, upgrades, deletes) are not undone.**
 
+Paste the two blocks under [Set these first](#set-these-first) again if this is a new terminal, set `EXTERNAL`, and go to the
+directory that holds the backups.
+
 ### A. Put the cold copy back (preferred)
 
-**`External` users, first see what your old v4 container publishes.** `docker start` brings it back with the same ports:
+This **empties `/config`** and unpacks the archive into it. It does so only after all of these pass: `CONFIG` is your v4
+container's volume, the archive and checksum are in this directory, nothing but v5 is running on the volume (it stops v5), the
+checksum matches, and the archive reads to the end and holds `sonarr.db` and `config.xml`.
+
+```sh
+restore_config() {
+  local a=sonarr-v4-config.tar.gz
+  check_config || return 1
+  [ -f "${a}" ] && [ -f "${a}.sha256" ] ||
+    { echo "REFUSED: ${a} and ${a}.sha256 are not in this directory. /config was not changed."; return 1; }
+  docker stop -t 60 "${V5}" >/dev/null 2>&1
+  [ -z "$(docker ps -q --filter "volume=${CONFIG}")" ] ||
+    { echo "REFUSED: a container is still running on ${CONFIG} (already restored?). /config was not changed."; return 1; }
+  docker run --rm --network none --user 0:0 -v "${CONFIG}:/config" -v "${PWD}:/backup:ro" --entrypoint sh "${TOOL}" -c '
+    cd /backup &&
+    sha256sum -c sonarr-v4-config.tar.gz.sha256 &&
+    l="$(tar -tzf sonarr-v4-config.tar.gz)" &&
+    echo "$l" | grep -qx ./sonarr.db && echo "$l" | grep -qx ./config.xml ||
+      { echo "REFUSED: the archive failed its checks. /config was not changed."; exit 1; }
+    find /config -mindepth 1 -delete && tar -C /config -xzf sonarr-v4-config.tar.gz && echo RESTORED ||
+      { echo "FAILED while restoring: /config is incomplete. Fix the cause and run restore_config again."; exit 1; }'
+}
+```
+
+Then start v4 again, **only if the restore succeeded**. Which line depends on what your old container publishes, because
+**`docker start` brings it back with the same ports**:
 
 ```sh
 docker inspect -f '{{json .HostConfig.PortBindings}}' "${OLD}"
-# expect: {} for no published port. Anything else: do not run `docker start "${OLD}"`, see below
 ```
+
+If you are not an `External` user, or this printed `{}` (no port):
 
 ```sh
-docker stop -t 60 "${V5}"
-shasum -a 256 -c sonarr-v4-config.tar.gz.sha256
-# expect: sonarr-v4-config.tar.gz: OK
+restore_config && docker start "${OLD}" && sleep 20 && sonarr_versions "${OLD}" && series_count "${OLD}"
 ```
 
-**Stop here if it did not say OK**: the next commands empty `/config`.
+**`External` users whose old container publishes a port: do not `docker start` it.** Start the same v4 version on the restored
+volume with no port instead, giving it any other mounts and settings your old container had:
 
 ```sh
-docker run --rm --network none --user 0:0 -v "${CONFIG}:/config" --entrypoint find "${TOOL}" /config -mindepth 1 -delete
-docker run --rm --network none --user 0:0 -v "${CONFIG}:/config" -v "${PWD}:/backup:ro" --entrypoint tar "${TOOL}" \
-  -C /config -xzf /backup/sonarr-v4-config.tar.gz
-docker start "${OLD}"
-sleep 15; curl -fsS "http://127.0.0.1:${PORT}/ping"; echo
-# expect: JSON with "status": "OK"
+restore_config &&
+  start_sonarr --name sonarr-v4-noport -e PUID=99 -e PGID=100 -e TZ=Etc/UTC -v "${CONFIG}:/config" -v "${TV}:/tv" "${TOOL}" &&
+  sleep 20 && sonarr_versions sonarr-v4-noport && series_count sonarr-v4-noport
 ```
 
-`External` users whose old container publishes nothing: run the block above, and in place of its `curl` line:
-
-```sh
-sleep 15; keyed_curl "${OLD}" "container:${OLD}" -fsS http://127.0.0.1:8989/ping; echo
-# expect: JSON with "status": "OK"
-```
-
-`External` users whose old container publishes a port: run the block above **without its last two lines** (`docker start` and
-`curl`), then start the same v4 version on the restored volume with no port. Give it any other mounts and settings your old
-container had:
-
-```sh
-docker run -d --name sonarr-v4-noport -e PUID=99 -e PGID=100 -e TZ=Etc/UTC -v "${CONFIG}:/config" -v "${TV}:/tv" \
-  --network "${NET}" --network-alias sonarr "${TOOL}"
-sleep 20; keyed_curl sonarr-v4-noport "${NET}" -fsS http://sonarr:8989/ping; echo
-# expect: JSON with "status": "OK"
-```
-
-Then set your old restart policy again with `docker update --restart=...`.
+Expect `RESTORED`, then **`"migrationVersion":217`** (241 means v4 is still on the upgraded database) and the number of series
+you had at the time of the backup. Then set your old restart policy again with `docker update --restart=...`.
 
 ### B. A fresh v4 and the backup zip
 
 For when the cold copy is gone. You lose artwork, logs and older backups as well: the zip holds the database and `config.xml`.
-`F` is the zip name from [Back up](#back-up).
-**`External` users: the zip brings `External` back, so do not run this block.** Use the one after it.
+`F` is the zip name that [Back up](#back-up) printed; in a new terminal set it again, as in `F=sonarr_backup_....zip`. This
+stops v5 and your old v4 (they would hold the port or name), leaves your old volume alone and restores into a new one,
+`sonarr-config-new`. The zip brings your old sign-in back, so
+`EXTERNAL` must be set correctly.
 
 ```sh
-docker stop -t 60 "${V5}"
-docker run -d --name sonarr-restore -e PUID=99 -e PGID=100 -e TZ=Etc/UTC -v sonarr-config-new:/config -v "${TV}:/tv" \
-  -p "127.0.0.1:${PORT}:8989" "${TOOL}"
-sleep 20
-curl -fsS -H "X-Api-Key: $(docker exec sonarr-restore sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
-  -F "file=@${F}" "http://127.0.0.1:${PORT}/api/v3/system/backup/restore/upload"; echo
-# expect: JSON with "restartRequired": true
-docker restart -t 60 sonarr-restore
-sleep 20; curl -fsS "http://127.0.0.1:${PORT}/ping"; echo
-# expect: JSON with "status": "OK"
-curl -fsS -H "X-Api-Key: $(docker exec sonarr-restore sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
-  "http://127.0.0.1:${PORT}/api/v3/series" | grep -o '"titleSlug"' | wc -l
-# expect: the number of series at the time of the backup
+restore_zip() {
+  [ -f "${F}" ] || { echo "REFUSED: no backup zip '${F}' in this directory. Nothing was changed."; return 1; }
+  docker volume inspect sonarr-config-new >/dev/null 2>&1 &&
+    { echo "REFUSED: the volume sonarr-config-new already exists. Nothing was changed."; return 1; }
+  docker stop -t 60 "${V5}" "${OLD}" sonarr-v4-noport >/dev/null 2>&1
+  start_sonarr --name sonarr-restore -e PUID=99 -e PGID=100 -e TZ=Etc/UTC -v sonarr-config-new:/config -v "${TV}:/tv" \
+    "${TOOL}" &&
+  sleep 20 &&
+  sonarr_api sonarr-restore /api/v3/system/backup/restore/upload -F "file=@/backup/${F}" && echo &&
+  docker restart -t 60 sonarr-restore && sleep 20 &&
+  sonarr_versions sonarr-restore && series_count sonarr-restore ||
+    { echo "FAILED. To try again, first: docker rm -f sonarr-restore; docker volume rm sonarr-config-new"; return 1; }
+}
+restore_zip
 ```
 
-`External` users, the same with no port:
-
-```sh
-docker stop -t 60 "${V5}"
-docker run -d --name sonarr-restore -e PUID=99 -e PGID=100 -e TZ=Etc/UTC -v sonarr-config-new:/config -v "${TV}:/tv" \
-  --network "${NET}" --network-alias sonarr "${TOOL}"
-sleep 20
-keyed_curl sonarr-restore "${NET}" -fsS -F "file=@/backup/${F}" http://sonarr:8989/api/v3/system/backup/restore/upload; echo
-# expect: JSON with "restartRequired": true
-docker restart -t 60 sonarr-restore
-sleep 20; keyed_curl sonarr-restore "${NET}" -fsS http://sonarr:8989/ping; echo
-# expect: JSON with "status": "OK"
-keyed_curl sonarr-restore "${NET}" -fsS http://sonarr:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
-# expect: the number of series at the time of the backup
-```
-
+Expect JSON with `"restartRequired": true`, then `"migrationVersion":217` and the number of series at the time of the backup.
 Your old API key and login come back. The restore button in the web UI was not tested.
 
 ## Limits
 
-Tested: Docker named volumes only, arm64, SQLite, a synthetic library (6 series, 165 episodes, 18 generated files), Docker Desktop.
+Tested: Docker named volumes only, arm64, SQLite, a synthetic library (6 series, 165 episodes, 18 generated files), Docker Desktop. The rewritten backup, upgrade
+and rollback commands were pasted into zsh and bash 3.2 on macOS with 1 series; the 6-series library was used with an earlier
+version of them.
 
 **Not tested:**
 
@@ -433,6 +441,7 @@ Tested: Docker named volumes only, arm64, SQLite, a synthetic library (6 series,
   upgrade and rollback were run on arm64 only. Under QEMU emulation the amd64 image does not start.
 - **A bind-mounted `/config`** (a host folder, for example an Unraid appdata path): only named volumes were tested. Untested
   advice: the folder and everything in it must be owned by user 99, group 100, before v5 starts.
+  The commands above do not work with a host folder: `check_config` refuses anything but a named volume.
 - PostgreSQL, large libraries and how long their migration takes.
 - Real indexers, download clients, notifications, grabs and imports of new downloads.
 - The web UI in a browser, a real reverse proxy, a successful OIDC sign-in, the client programs themselves.

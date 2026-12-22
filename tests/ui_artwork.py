@@ -282,8 +282,9 @@ def main():
                 if tvdb_id in served:
                     return "the fixture proxy did answer the metadata request"
                 if tunnels:  # The proxy name works, so what failed is what Sonarr does next inside the tunnel.
-                    return (f"Sonarr reached the fixture proxy but sent no metadata request: the container has to resolve "
-                            f"{METADATA_HOST} in DNS (Sonarr's certificate check looks it up)")
+                    return (f"Sonarr reached the fixture proxy but sent no metadata request. Possible cause: the container "
+                            f"has to resolve {METADATA_HOST} in DNS (Sonarr's certificate check looks it up); a TLS "
+                            "failure looks the same")
                 return f"the container could not reach the fixture proxy at {proxy_host}:{proxy_port}"
 
             added = api("POST", "series", {"tvdbId": tvdb_id, "title": show(tvdb_id)["title"], "qualityProfileId": profile,
