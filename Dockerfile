@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # Sonarr/Sonarr also carries Radarr's v5.x tags (Radarr builds are 7952 and up, Sonarr's are below 7000): the build group stops at 6999 (docs/known-defects.md KD-008).
 # renovate: datasource=github-tags depName=Sonarr/Sonarr versioning=regex:^v(?<major>5)\.(?<minor>\d+)\.(?<patch>\d+)\.(?<build>\d{1,3}|[1-6]\d{3})$
-ARG APP_VERSION=v5.0.0.3041
-ARG APP_COMMIT=03f822c78293981e6e1459fbce59d11476b2107f
+ARG APP_VERSION=v5.0.0.3190
+ARG APP_COMMIT=f8e9c8e6c363f4d8a225332f772afcff858f1109
 
 # Stage 1 (DHI node -dev, which also ships git and yarn 1.22.22): fetch the pinned upstream source, fail unless the tag still
 # resolves to APP_COMMIT, then build the frontend from yarn.lock in frozen mode. Dependency install scripts are skipped.
@@ -26,7 +26,7 @@ RUN set -eux \
 
 # Stage 2 (DHI .NET SDK, the exact version in upstream's global.json): restore from the committed lockfiles in locked mode,
 # publish framework-dependent for the target architecture. No git or shell tooling beyond sh is needed here.
-FROM dhi.io/dotnet:10.0.404-sdk-debian13@sha256:fec03c2ba2c540a9e29f91c77ac3acf9cbe5cf8b3f14f4ab55193af92a159c7f AS sdk
+FROM dhi.io/dotnet:10.0.405-sdk-debian13@sha256:8ee47d2ec41772ac47a5c4d768ce4a69ce78baef0f0bd432f83a15c96f2defb0 AS sdk
 ARG APP_VERSION
 ARG APP_COMMIT
 ARG TARGETARCH

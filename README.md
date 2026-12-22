@@ -2,11 +2,12 @@
 
 - **Mode:** S (source build)
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
-- **Known blocker:** the vulnerability gate fails, so nothing can be published and the CI smoke test has never run (known-defects KD-004, KD-015, KD-016).
+- **Known blocker:** the vulnerability gate fails, so nothing can be published and the CI smoke test has never run (known-defects KD-004, KD-016; the KD-015 version is gone from the lockfiles, not yet confirmed by a scan).
 - **Image:** `ghcr.io/d10scot/sonarr`
-- **Version line: not yet chosen by the owner.** This builds Sonarr **v5 (.NET 10), which upstream publishes only as
-  pre-releases** (`v5-nightly` channel; the pinned v5.0.0.3041 is a pre-release). Stable v4 targets end-of-life .NET 6 and
-  cannot be built on Docker Hardened Images bases. See [docs/known-defects.md](docs/known-defects.md) KD-001 and UD-002.
+- **Version line: v5 pre-releases, accepted by the owner.** This builds Sonarr **v5 (.NET 10), which upstream publishes only as
+  pre-releases** (`v5-nightly` channel; the pinned v5.0.0.3190 is a pre-release). The owner accepted v5 pre-releases starting at
+  v5.0.0.3190, and a person reviews every v5 update. Stable v4 targets end-of-life .NET 6 and cannot be built on Docker Hardened
+  Images bases. See [docs/known-defects.md](docs/known-defects.md) KD-001 and UD-002.
 
 Hardened, rebuilt-from-source packaging of [Sonarr/Sonarr](https://github.com/Sonarr/Sonarr), built by the central pipeline in
 [D10Scot/hardened-images](https://github.com/D10Scot/hardened-images). Framework-dependent .NET 10 build on the Docker Hardened
@@ -56,8 +57,8 @@ Verify before running: [docs/VERIFY.md](docs/VERIFY.md).
 
 **Patch automation is not active yet:** the central Renovate runs as a dry run (known-defects KD-017), so updates are manual.
 When it is enabled, the shared preset proposes base digest, upstream version and Action updates. Base digest bumps may
-automerge once the required checks are green. **Upstream version bumps never automerge here**: v5 is a pre-release line and
-every bump needs the NuGet lockfiles regenerated with `scripts/gen-nuget-lock.sh` (KD-007). The weekly rebuild and rescan
+automerge once the required checks are green. **Upstream version bumps never automerge here**: v5 is a pre-release line, a
+person reviews every v5 update, and every bump needs the NuGet lockfiles regenerated with `scripts/gen-nuget-lock.sh` (KD-007). The weekly rebuild and rescan
 run from `main` once this is merged.
 
 ## Differences from other Sonarr images
@@ -66,7 +67,7 @@ run from `main` once this is merged.
 - Framework-dependent on the DHI ASP.NET Core runtime, not self-contained; Debian 13 (glibc), no shell, no s6, no root init.
 - Runs as `99:100`, read-only root, `/config` volume and a `/tmp` tmpfs. No `PUID`/`PGID`, no `UMASK`.
 - The built-in updater is disabled (`package_info` sets `UpdateMethod=docker`); update by pulling a new image.
-- The RID list is narrowed to linux-x64/arm64 at build time (KD-005). Vulnerable dependencies pinned by upstream are **not** patched here (KD-004, KD-015, KD-016).
+- The RID list is narrowed to linux-x64/arm64 at build time (KD-005). Vulnerable dependencies pinned by upstream are **not** patched here (KD-004, KD-016).
 - No `HEALTHCHECK` and no shell for Custom Script connections (KD-010).
 
 ## Licence and source offer

@@ -6,13 +6,13 @@
   release can patch), and linuxserver's image downloads them over plain HTTP with no hash check.
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
   Publishing runs only from `main`, and only after the scan and smoke jobs pass; today the scan fails (known-defects KD-004).
-- **Version line (not chosen by the owner yet):** this repository packages **Sonarr v5 (.NET 10)**, which upstream publishes
-  only as pre-releases (`v5-nightly`). Sonarr v4 (stable) targets .NET 6, which is end of life and which DHI does not ship.
+- **Version line (accepted by the owner):** this repository packages **Sonarr v5 (.NET 10)**, which upstream publishes
+  only as pre-releases (`v5-nightly`). The owner accepted these starting at v5.0.0.3190, and a person reviews every v5 update. Sonarr v4 (stable) targets .NET 6, which is end of life and which DHI does not ship.
   See [known-defects.md](known-defects.md) UD-002 and KD-001.
 - **Upstream assurance (observed 2026-11-30):** the v5 release commits are unsigned; tags are
   lightweight; there is no SLSA provenance, no cosign signature and no SBOM upstream. Source integrity is therefore "pinned
   commit" (`APP_COMMIT`; the build fails if tag `APP_VERSION` stops resolving to it). Upstream makes no SLSA claim.
-- **DHI bases:** `dhi.io/node:24.22.3-debian13-dev`, `dhi.io/dotnet:10.0.404-sdk-debian13` and `dhi.io/aspnetcore:10.0.16-debian13`
+- **DHI bases:** `dhi.io/node:24.22.3-debian13-dev`, `dhi.io/dotnet:10.0.405-sdk-debian13` and `dhi.io/aspnetcore:10.0.16-debian13`
   are checked on every build against their SLSA Build L3 provenance and VSA (`verify-bases` job summary).
 - **Build inputs beyond the pinned commit:**
   - NuGet: upstream has no lockfiles. `locks/` holds generated `packages.lock.json` files (contentHash per package) for every
@@ -20,7 +20,7 @@
   - Frontend: `yarn.lock` (frozen install, install scripts skipped), yarn 1.22.22 from the DHI node image.
   - Prebuilt native binaries inside NuGet packages are trusted at the lockfile contentHash: `ffprobe`
     (`Openur.FFprobeStatic`), SQLite (`SourceGear.sqlite3`) and `Openur.Mono.Unix`. See known-defects.md KD-003.
-- **Deviations from upstream source:** one build-time edit (RID list), asserted by `scripts/apply-patches.sh` (KD-005). Vulnerable dependencies are not patched (KD-004, KD-015, KD-016).
+- **Deviations from upstream source:** one build-time edit (RID list), asserted by `scripts/apply-patches.sh` (KD-005). Vulnerable dependencies are not patched (KD-004, KD-016).
 - **Deviations from STANDARD.md:** none recorded as exceptions; open gaps are KD entries.
 
 Signing and attestation happen only inside `D10Scot/hardened-images/.github/workflows/publish-image.yml`, on GitHub-hosted
