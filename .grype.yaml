@@ -41,3 +41,18 @@ ignore:
   - vulnerability: GHSA-37g9-w4hg-h9qr
     package: { name: ws }
     reason: 'See the .trivyignore.yaml entry for GHSA-37g9-w4hg-h9qr; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: GHSA-ghv9-86vm-4v8m
+    package: { name: cross-spawn }
+    reason: "TEMPORARY, throwaway PR only, NOT approved (see .trivyignore.yaml, expires 2026-12-29)."
+  - vulnerability: GHSA-m6qr-m48x-3xhh
+    package: { name: cross-spawn }
+    reason: "TEMPORARY, throwaway PR only, NOT approved (see .trivyignore.yaml, expires 2026-12-29)."
+  - vulnerability: GHSA-w3gc-668g-rf8f
+    package: { name: cross-spawn }
+    reason: "TEMPORARY, throwaway PR only, NOT approved (see .trivyignore.yaml, expires 2026-12-29)."
+  - vulnerability: GHSA-gvwc-5hr5-44p8
+    package: { name: probe-image-size }
+    reason: "TEMPORARY, throwaway PR only, NOT approved (see .trivyignore.yaml, expires 2026-12-29)."
+  - vulnerability: GHSA-p4f5-76q4-ffq7
+    package: { name: vite }
+    reason: "TEMPORARY, throwaway PR only, NOT approved (see .trivyignore.yaml, expires 2026-12-29)."

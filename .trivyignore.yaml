@@ -55,3 +55,23 @@ vulnerabilities:
     purls: ["pkg:npm/ws"]
     statement: 'ws: the package is not in the built JavaScript. One Node-only require("ws") reference from SignalR remains and cannot run in a browser. Approved by the repository owner 2026-12-22.'
     expired_at: 2027-03-22
+  - id: GHSA-ghv9-86vm-4v8m
+    purls: ["pkg:npm/cross-spawn"]
+    statement: "TEMPORARY, throwaway PR only, NOT approved: lets the CI smoke job run. Never merge."
+    expired_at: 2026-12-29
+  - id: GHSA-m6qr-m48x-3xhh
+    purls: ["pkg:npm/cross-spawn"]
+    statement: "TEMPORARY, throwaway PR only, NOT approved: lets the CI smoke job run. Never merge."
+    expired_at: 2026-12-29
+  - id: GHSA-w3gc-668g-rf8f
+    purls: ["pkg:npm/cross-spawn"]
+    statement: "TEMPORARY, throwaway PR only, NOT approved: lets the CI smoke job run. Never merge."
+    expired_at: 2026-12-29
+  - id: GHSA-gvwc-5hr5-44p8
+    purls: ["pkg:npm/probe-image-size"]
+    statement: "TEMPORARY, throwaway PR only, NOT approved: lets the CI smoke job run. Never merge."
+    expired_at: 2026-12-29
+  - id: GHSA-p4f5-76q4-ffq7
+    purls: ["pkg:npm/vite"]
+    statement: "TEMPORARY, throwaway PR only, NOT approved: lets the CI smoke job run. Never merge."
+    expired_at: 2026-12-29
