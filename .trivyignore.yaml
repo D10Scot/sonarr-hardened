@@ -1,1 +1,57 @@
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-106110
+    purls: ["pkg:nuget/SixLabors.ImageSharp"]
+    statement: 'ImageSharp: needs the TIFF codec or HistogramEqualization. Sonarr''s only use, ImageResizer, registers only JPEG, PNG and WebP; at run time the advisory inputs are rejected at format detection and TIFF output is refused. The vulnerable code still ships in the DLL. Lapses if ImageResizer changes its formats or another caller appears. Fix is 3.2.0, which needs a licence key at build. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: GHSA-j9gm-c75j-xc9q
+    purls: ["pkg:nuget/SixLabors.ImageSharp"]
+    statement: 'ImageSharp: needs the TIFF codec or HistogramEqualization. Sonarr''s only use, ImageResizer, registers only JPEG, PNG and WebP; at run time the advisory inputs are rejected at format detection and TIFF output is refused. The vulnerable code still ships in the DLL. Lapses if ImageResizer changes its formats or another caller appears. Fix is 3.2.0, which needs a licence key at build. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: CVE-2026-106113
+    purls: ["pkg:nuget/SixLabors.ImageSharp"]
+    statement: 'ImageSharp: needs the TIFF codec or HistogramEqualization. Sonarr''s only use, ImageResizer, registers only JPEG, PNG and WebP; at run time the advisory inputs are rejected at format detection and TIFF output is refused. The vulnerable code still ships in the DLL. Lapses if ImageResizer changes its formats or another caller appears. Fix is 3.2.0, which needs a licence key at build. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: GHSA-j3p4-wp97-rph4
+    purls: ["pkg:nuget/SixLabors.ImageSharp"]
+    statement: 'ImageSharp: needs the TIFF codec or HistogramEqualization. Sonarr''s only use, ImageResizer, registers only JPEG, PNG and WebP; at run time the advisory inputs are rejected at format detection and TIFF output is refused. The vulnerable code still ships in the DLL. Lapses if ImageResizer changes its formats or another caller appears. Fix is 3.2.0, which needs a licence key at build. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: CVE-2026-106115
+    purls: ["pkg:nuget/SixLabors.ImageSharp"]
+    statement: 'ImageSharp: needs the TIFF codec or HistogramEqualization. Sonarr''s only use, ImageResizer, registers only JPEG, PNG and WebP; at run time the advisory inputs are rejected at format detection and TIFF output is refused. The vulnerable code still ships in the DLL. Lapses if ImageResizer changes its formats or another caller appears. Fix is 3.2.0, which needs a licence key at build. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: GHSA-jjfr-hcj7-qf5w
+    purls: ["pkg:nuget/SixLabors.ImageSharp"]
+    statement: 'ImageSharp: needs the TIFF codec or HistogramEqualization. Sonarr''s only use, ImageResizer, registers only JPEG, PNG and WebP; at run time the advisory inputs are rejected at format detection and TIFF output is refused. The vulnerable code still ships in the DLL. Lapses if ImageResizer changes its formats or another caller appears. Fix is 3.2.0, which needs a licence key at build. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: CVE-2026-106118
+    purls: ["pkg:nuget/SixLabors.ImageSharp"]
+    statement: 'ImageSharp: needs the TIFF codec or HistogramEqualization. Sonarr''s only use, ImageResizer, registers only JPEG, PNG and WebP; at run time the advisory inputs are rejected at format detection and TIFF output is refused. The vulnerable code still ships in the DLL. Lapses if ImageResizer changes its formats or another caller appears. Fix is 3.2.0, which needs a licence key at build. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: GHSA-v76p-62qx-wwq2
+    purls: ["pkg:nuget/SixLabors.ImageSharp"]
+    statement: 'ImageSharp: needs the TIFF codec or HistogramEqualization. Sonarr''s only use, ImageResizer, registers only JPEG, PNG and WebP; at run time the advisory inputs are rejected at format detection and TIFF output is refused. The vulnerable code still ships in the DLL. Lapses if ImageResizer changes its formats or another caller appears. Fix is 3.2.0, which needs a licence key at build. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: CVE-2026-139995
+    purls: ["pkg:npm/react-router"]
+    statement: 'react-router 7.18.4 ships in the UI, but the affected functions (server-side route discovery, turbo-stream decoder) are not in the built JavaScript, and the image has no JavaScript runtime to render on the server. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: GHSA-2rq8-3rm6-2w8f
+    purls: ["pkg:npm/react-router"]
+    statement: 'react-router 7.18.4 ships in the UI, but the affected functions (server-side route discovery, turbo-stream decoder) are not in the built JavaScript, and the image has no JavaScript runtime to render on the server. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: CVE-2026-139996
+    purls: ["pkg:npm/react-router"]
+    statement: 'react-router 7.18.4 ships in the UI, but the affected functions (server-side route discovery, turbo-stream decoder) are not in the built JavaScript, and the image has no JavaScript runtime to render on the server. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: GHSA-qhgm-jj2j-75wj
+    purls: ["pkg:npm/react-router"]
+    statement: 'react-router 7.18.4 ships in the UI, but the affected functions (server-side route discovery, turbo-stream decoder) are not in the built JavaScript, and the image has no JavaScript runtime to render on the server. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: CVE-2026-140009
+    purls: ["pkg:npm/ws"]
+    statement: 'ws: the package is not in the built JavaScript. One Node-only require("ws") reference from SignalR remains and cannot run in a browser. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22
+  - id: GHSA-37g9-w4hg-h9qr
+    purls: ["pkg:npm/ws"]
+    statement: 'ws: the package is not in the built JavaScript. One Node-only require("ws") reference from SignalR remains and cannot run in a browser. Approved by the repository owner 2026-12-22.'
+    expired_at: 2027-03-22

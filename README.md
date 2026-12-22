@@ -2,7 +2,8 @@
 
 - **Mode:** S (source build)
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
-- **Known blocker:** the vulnerability gate fails, so nothing can be published and the CI smoke test has never run (known-defects KD-004, KD-016; the KD-015 version is gone from the lockfiles, not yet confirmed by a scan).
+- **Known blocker:** the vulnerability gate fails on vite, cross-spawn and probe-image-size from upstream's `yarn.lock` (known-defects KD-016), so nothing can be published and the CI smoke test has never run.
+- **Vulnerability exceptions:** seven, approved by the repository owner and expiring 2027-03-22 (four ImageSharp, KD-004; two react-router and one ws, KD-016).
 - **Image:** `ghcr.io/d10scot/sonarr`
 - **Version line: v5 pre-releases, accepted by the owner.** This builds Sonarr **v5 (.NET 10), which upstream publishes only as
   pre-releases** (`v5-nightly` channel; the pinned v5.0.0.3190 is a pre-release). The owner accepted v5 pre-releases starting at

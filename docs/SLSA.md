@@ -5,7 +5,7 @@
   unsigned, carry no GitHub attestation and are self-contained (they bundle their own .NET runtime, which only an upstream
   release can patch), and linuxserver's image downloads them over plain HTTP with no hash check.
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
-  Publishing runs only from `main`, and only after the scan and smoke jobs pass; today the scan fails (known-defects KD-004).
+  Publishing runs only from `main`, and only after the scan and smoke jobs pass; today the scan fails (known-defects KD-016).
 - **Version line (accepted by the owner):** this repository packages **Sonarr v5 (.NET 10)**, which upstream publishes
   only as pre-releases (`v5-nightly`). The owner accepted these starting at v5.0.0.3190, and a person reviews every v5 update. Sonarr v4 (stable) targets .NET 6, which is end of life and which DHI does not ship.
   See [known-defects.md](known-defects.md) UD-002 and KD-001.
@@ -21,7 +21,7 @@
   - Prebuilt native binaries inside NuGet packages are trusted at the lockfile contentHash: `ffprobe`
     (`Openur.FFprobeStatic`), SQLite (`SourceGear.sqlite3`) and `Openur.Mono.Unix`. See known-defects.md KD-003.
 - **Deviations from upstream source:** one build-time edit (RID list), asserted by `scripts/apply-patches.sh` (KD-005). Vulnerable dependencies are not patched (KD-004, KD-016).
-- **Deviations from STANDARD.md:** none recorded as exceptions; open gaps are KD entries.
+- **Deviations from STANDARD.md:** none recorded as exceptions; open gaps are KD entries. Seven vulnerability exceptions, approved by the repository owner and expiring 2027-03-22, are in `.trivyignore.yaml` and `.grype.yaml` (KD-004, KD-016).
 
 Signing and attestation happen only inside `D10Scot/hardened-images/.github/workflows/publish-image.yml`, on GitHub-hosted
 runners, keyless via GitHub OIDC. This repository can influence the build only through the declared inputs of that workflow.

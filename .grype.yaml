@@ -1,1 +1,43 @@
-ignore: []
+ignore:
+  - vulnerability: CVE-2026-106110
+    package: { name: SixLabors.ImageSharp }
+    reason: 'See the .trivyignore.yaml entry for CVE-2026-106110; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: GHSA-j9gm-c75j-xc9q
+    package: { name: SixLabors.ImageSharp }
+    reason: 'See the .trivyignore.yaml entry for GHSA-j9gm-c75j-xc9q; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: CVE-2026-106113
+    package: { name: SixLabors.ImageSharp }
+    reason: 'See the .trivyignore.yaml entry for CVE-2026-106113; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: GHSA-j3p4-wp97-rph4
+    package: { name: SixLabors.ImageSharp }
+    reason: 'See the .trivyignore.yaml entry for GHSA-j3p4-wp97-rph4; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: CVE-2026-106115
+    package: { name: SixLabors.ImageSharp }
+    reason: 'See the .trivyignore.yaml entry for CVE-2026-106115; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: GHSA-jjfr-hcj7-qf5w
+    package: { name: SixLabors.ImageSharp }
+    reason: 'See the .trivyignore.yaml entry for GHSA-jjfr-hcj7-qf5w; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: CVE-2026-106118
+    package: { name: SixLabors.ImageSharp }
+    reason: 'See the .trivyignore.yaml entry for CVE-2026-106118; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: GHSA-v76p-62qx-wwq2
+    package: { name: SixLabors.ImageSharp }
+    reason: 'See the .trivyignore.yaml entry for GHSA-v76p-62qx-wwq2; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: CVE-2026-139995
+    package: { name: react-router }
+    reason: 'See the .trivyignore.yaml entry for CVE-2026-139995; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: GHSA-2rq8-3rm6-2w8f
+    package: { name: react-router }
+    reason: 'See the .trivyignore.yaml entry for GHSA-2rq8-3rm6-2w8f; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: CVE-2026-139996
+    package: { name: react-router }
+    reason: 'See the .trivyignore.yaml entry for CVE-2026-139996; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: GHSA-qhgm-jj2j-75wj
+    package: { name: react-router }
+    reason: 'See the .trivyignore.yaml entry for GHSA-qhgm-jj2j-75wj; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: CVE-2026-140009
+    package: { name: ws }
+    reason: 'See the .trivyignore.yaml entry for CVE-2026-140009; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
+  - vulnerability: GHSA-37g9-w4hg-h9qr
+    package: { name: ws }
+    reason: 'See the .trivyignore.yaml entry for GHSA-37g9-w4hg-h9qr; expires 2027-03-22. Approved by the repository owner 2026-12-22.'
