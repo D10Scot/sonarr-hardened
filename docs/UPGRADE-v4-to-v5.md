@@ -6,11 +6,12 @@ synthetic SQLite library. Read [Limits](#limits) first. v5 is a pre-release line
 - **The database change is one-way** (schema 217 to 241). v4 cannot use the upgraded database: see [Rollback](#rollback).
 - **v5 takes no backup of its own** before it changes the database. Take both backups below.
 - **None and Basic logins become a login form**: see [Login](#login-changes-on-upgrade).
-- **If a proxy does your sign-in** (`External`), read [Forward-auth](#forward-auth) before you start v5.
+- **If a proxy does your sign-in** (`External`), read [Forward-auth](#forward-auth) before you start v5, and **publish no
+  port**: follow the `External` steps below wherever they differ.
 
 ## Set these first
 
-Every command below uses these names. Change the first four to match your system, and run everything from one empty directory,
+Every command below uses these names. Change the first four (and `NET` if you use `External`) to match your system, and run everything from one empty directory,
 where the backups are written. In a new terminal, set them again and go back to that directory first.
 
 ```sh
@@ -19,8 +20,26 @@ CONFIG=sonarr-config    # the volume mounted at its /config
 TV=/path/to/tv          # your media, mounted at /tv as before
 PORT=8989               # the port on this machine
 V5=sonarr-v5            # name for the new container
+NET=sonarr-proxy        # External only: the Docker network your proxy is on
 TOOL=lscr.io/linuxserver/sonarr@sha256:cc6192b35a9e29b784f7ea5f5d0aed048efbecc31289283c502814c51cb56ec7
 NEW=ghcr.io/d10scot/sonarr@sha256:DIGEST   # no image is published yet; take the digest from a verified release
+```
+
+## Is your sign-in `External`?
+
+Check before you stop v4:
+
+```sh
+docker exec "${OLD}" grep -o '<AuthenticationMethod>[^<]*' /config/config.xml
+# External users see: <AuthenticationMethod>External
+```
+
+You are also an `External` user if you set `SONARR__AUTH__METHOD=External` on the container. If so, **never publish a port for
+Sonarr**, whatever an example says: anyone who reaches it gets the API key. If your v4 already publishes no port, run the two
+`curl` commands under [Back up](#back-up) from inside its network: replace `curl` with the line below and `${PORT}` with `8989`.
+
+```sh
+docker run --rm --network "container:${OLD}" --entrypoint curl "${TOOL}"
 ```
 
 ## Back up
@@ -74,6 +93,8 @@ With the wrong owner the container **stays running but never serves**: `/ping` d
 
 Start v5 with v4 still stopped. Keep every media path as it was. Add your downloads mount if you have one.
 
+**`External` users: do not run the next command.** Use [the variant without a port](#external-start-without-a-port).
+
 ```sh
 docker run -d --name "${V5}" --read-only --tmpfs /tmp:size=256m,mode=1777 -v "${CONFIG}:/config" -v "${TV}:/tv" \
   --cap-drop ALL --security-opt no-new-privileges=true --user 99:100 --pids-limit 512 --memory 1g \
@@ -99,6 +120,41 @@ curl -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - |
 ```
 
 `/ping` alone is not proof of a healthy database: it stayed green with the database emptied underneath a running container.
+
+### External: start without a port
+
+Sonarr joins your proxy's network under the name `sonarr`, so the proxy reaches `http://sonarr:8989`. Create the network only
+if it does not exist yet. If you set `SONARR__AUTH__METHOD` on v4, add the same `-e` here. The compose file under
+[Forward-auth](#forward-auth) does the same job; the checks below work with either.
+
+```sh
+docker network create "${NET}"
+docker run -d --name "${V5}" --read-only --tmpfs /tmp:size=256m,mode=1777 -v "${CONFIG}:/config" -v "${TV}:/tv" \
+  --cap-drop ALL --security-opt no-new-privileges=true --user 99:100 --pids-limit 512 --memory 1g \
+  --network "${NET}" --network-alias sonarr "${NEW}"
+```
+
+Check it from a container on the same network. `in_net` is `curl` run there, and lasts until you close the terminal:
+
+```sh
+in_net() { docker run --rm -i --network "${NET}" --entrypoint curl "${TOOL}" "$@"; }
+
+sleep 20; in_net -fsS http://sonarr:8989/ping; echo
+# expect: JSON with "status": "OK". If nothing answers after a minute: docker logs "${V5}"
+
+in_net -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
+  http://sonarr:8989/api/v3/system/status | tr -d ' \n' | grep -oE '"(version|migrationVersion)":"?[0-9.]+'
+# expect: "version":"5.0.0.3190  and  "migrationVersion":241
+
+in_net -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
+  http://sonarr:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
+# expect: the same number as before the upgrade
+
+curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:${PORT}/ping"
+# expect: 000, nothing answers on this machine
+```
+
+In later commands, use `in_net` for `curl` and `http://sonarr:8989` for `http://127.0.0.1:${PORT}`.
 
 ## Login changes on upgrade
 
@@ -147,6 +203,7 @@ and `sonarr-proxy` only if you also change the check below.
 services:
   sonarr:
     image: ghcr.io/d10scot/sonarr:latest   # pin by digest
+    container_name: sonarr-v5              # the V5 name the commands here use
     read_only: true
     user: "99:100"
     pids_limit: 512
@@ -250,12 +307,20 @@ sleep 15; curl -fsS "http://127.0.0.1:${PORT}/ping"; echo
 # expect: JSON with "status": "OK"
 ```
 
+If your v4 publishes no port (`External`), check it with this instead of the `curl` line:
+
+```sh
+sleep 15; docker run --rm --network "container:${OLD}" --entrypoint curl "${TOOL}" -fsS http://127.0.0.1:8989/ping; echo
+# expect: JSON with "status": "OK"
+```
+
 Then set your old restart policy again with `docker update --restart=...`.
 
 ### B. A fresh v4 and the backup zip
 
 For when the cold copy is gone. You lose artwork, logs and older backups as well: the zip holds the database and `config.xml`.
 `F` is the zip name from [Back up](#back-up).
+**`External` users: the zip brings `External` back, so do not run this block.** Use the one after it.
 
 ```sh
 docker stop -t 60 "${V5}"
@@ -273,16 +338,38 @@ curl -fsS -H "X-Api-Key: $(docker exec sonarr-restore sed -n 's:.*<ApiKey>\(.*\)
 # expect: the number of series at the time of the backup
 ```
 
+`External` users, the same with no port:
+
+```sh
+docker stop -t 60 "${V5}"
+docker run -d --name sonarr-restore -e PUID=99 -e PGID=100 -e TZ=Etc/UTC -v sonarr-config-new:/config -v "${TV}:/tv" \
+  --network "${NET}" --network-alias sonarr "${TOOL}"
+sleep 20
+docker run --rm --network "${NET}" -v "${PWD}:/backup:ro" --entrypoint curl "${TOOL}" -fsS \
+  -H "X-Api-Key: $(docker exec sonarr-restore sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
+  -F "file=@/backup/${F}" http://sonarr:8989/api/v3/system/backup/restore/upload; echo
+# expect: JSON with "restartRequired": true
+docker restart -t 60 sonarr-restore
+sleep 20; docker run --rm --network "${NET}" --entrypoint curl "${TOOL}" -fsS http://sonarr:8989/ping; echo
+# expect: JSON with "status": "OK"
+docker run --rm --network "${NET}" --entrypoint curl "${TOOL}" -fsS \
+  -H "X-Api-Key: $(docker exec sonarr-restore sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
+  http://sonarr:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
+# expect: the number of series at the time of the backup
+```
+
 Your old API key and login come back. The restore button in the web UI was not tested.
 
 ## Limits
 
-Tested: Docker named volumes, arm64, SQLite, a synthetic library (6 series, 165 episodes, 18 generated files), Docker Desktop.
+Tested: Docker named volumes only, arm64, SQLite, a synthetic library (6 series, 165 episodes, 18 generated files), Docker Desktop.
 
 **Not tested:**
 
 - **Upgrade and rollback on amd64.** The image is smoke-tested on native amd64 (CI run 51054223920, a throwaway branch), but the
   upgrade and rollback were run on arm64 only. Under QEMU emulation the amd64 image does not start.
-- PostgreSQL, a bind-mounted `/config` (for example an Unraid appdata path), large libraries and how long their migration takes.
+- **A bind-mounted `/config`** (a host folder, for example an Unraid appdata path): only named volumes were tested. Untested
+  advice: the folder and everything in it must be owned by user 99, group 100, before v5 starts.
+- PostgreSQL, large libraries and how long their migration takes.
 - Real indexers, download clients, notifications, grabs and imports of new downloads.
 - The web UI in a browser, a real reverse proxy, a successful OIDC sign-in, the client programs themselves.

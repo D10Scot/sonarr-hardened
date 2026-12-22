@@ -73,6 +73,7 @@ services:
       - /tmp:size=256m,mode=1777
     environment:
       SONARR__AUTH__METHOD: Forms   # External only as Forward-auth describes
+      SONARR__SERVER__ALLOWEDHOSTS: "sonarr.example.org,sonarr"   # your public name, and the name API clients use
     volumes:
       - sonarr-config:/config
       - /path/to/tv:/tv
