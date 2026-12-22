@@ -27,19 +27,31 @@ NEW=ghcr.io/d10scot/sonarr@sha256:DIGEST   # no image is published yet; take the
 
 ## Is your sign-in `External`?
 
-Check before you stop v4:
+Check before you stop v4. Neither command prints a secret:
 
 ```sh
 docker exec "${OLD}" grep -o '<AuthenticationMethod>[^<]*' /config/config.xml
 # External users see: <AuthenticationMethod>External
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${OLD}" | grep -i '__AUTH__METHOD'
+# no output unless you set the method in the environment, which then overrides the saved one
 ```
 
-You are also an `External` user if you set `SONARR__AUTH__METHOD=External` on the container. If so, **never publish a port for
-Sonarr**, whatever an example says: anyone who reaches it gets the API key. If your v4 already publishes no port, run the two
-`curl` commands under [Back up](#back-up) from inside its network: replace `curl` with the line below and `${PORT}` with `8989`.
+If it is `External`, **never publish a port for Sonarr**, whatever another example here or elsewhere says: anyone who reaches
+it gets the API key. Wherever these notes have an `External` variant of a command, use that one.
+
+The variants call Sonarr from a short-lived container with this function. It reads the API key from the named container and
+hands it to `curl` on standard input, so the key is on no command line, where `docker inspect` and the process list would show
+it. Define it now, and again in a new terminal:
 
 ```sh
-docker run --rm --network "container:${OLD}" --entrypoint curl "${TOOL}"
+# usage: keyed_curl <container that has the key> <docker network> <curl arguments>
+# the current directory is readable inside as /backup
+keyed_curl() {
+  local c="$1" n="$2"; shift 2
+  docker cp "${c}:/config/config.xml" - | tar -xOf - |
+    sed -n 's|.*<ApiKey>\(.*\)</ApiKey>.*|header = "X-Api-Key: \1"|p' |
+    docker run --rm -i --network "${n}" -v "${PWD}:/backup:ro" --entrypoint curl "${TOOL}" --config - "$@"
+}
 ```
 
 ## Back up
@@ -52,11 +64,29 @@ curl -fsS -H "X-Api-Key: $(docker exec "${OLD}" sed -n 's:.*<ApiKey>\(.*\)</ApiK
 # expect: the number of series
 ```
 
+`External` users, the same from inside v4's own network, whether or not it publishes a port:
+
+```sh
+keyed_curl "${OLD}" "container:${OLD}" -fsS http://127.0.0.1:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
+# expect: the number of series
+```
+
 **1. A v4 backup zip**, with v4 running:
 
 ```sh
 curl -fsS -o /dev/null -H "X-Api-Key: $(docker exec "${OLD}" sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
   -H 'Content-Type: application/json' -d '{"name":"Backup"}' "http://127.0.0.1:${PORT}/api/v3/command"
+sleep 5
+F=$(docker exec "${OLD}" sh -c 'ls -t /config/Backups/manual | head -1'); docker cp "${OLD}:/config/Backups/manual/${F}" .
+unzip -l "${F}"
+# expect: sonarr.db and config.xml in the list
+```
+
+`External` users, instead of the block above:
+
+```sh
+keyed_curl "${OLD}" "container:${OLD}" -fsS -o /dev/null -H 'Content-Type: application/json' -d '{"name":"Backup"}' \
+  http://127.0.0.1:8989/api/v3/command
 sleep 5
 F=$(docker exec "${OLD}" sh -c 'ls -t /config/Backups/manual | head -1'); docker cp "${OLD}:/config/Backups/manual/${F}" .
 unzip -l "${F}"
@@ -123,9 +153,9 @@ curl -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - |
 
 ### External: start without a port
 
-Sonarr joins your proxy's network under the name `sonarr`, so the proxy reaches `http://sonarr:8989`. Create the network only
-if it does not exist yet. If you set `SONARR__AUTH__METHOD` on v4, add the same `-e` here. The compose file under
-[Forward-auth](#forward-auth) does the same job; the checks below work with either.
+The same container with the same hardening, on your proxy's Docker network and with no `-p`. It joins the network under the
+name `sonarr`, so the proxy reaches `http://sonarr:8989`. Create the network only if it does not exist yet. If you set
+`SONARR__AUTH__METHOD` on v4, add the same `-e` here.
 
 ```sh
 docker network create "${NET}"
@@ -134,27 +164,30 @@ docker run -d --name "${V5}" --read-only --tmpfs /tmp:size=256m,mode=1777 -v "${
   --network "${NET}" --network-alias sonarr "${NEW}"
 ```
 
-Check it from a container on the same network. `in_net` is `curl` run there, and lasts until you close the terminal:
+This keeps your saved `External`. The compose file under [Forward-auth](#forward-auth) is different: it sets
+`SONARR__AUTH__METHOD: Forms`, which **overrides a saved `External`** and adds a login form. Use that file if you want the
+second sign-in, or change the value to `External` if the points in that section all hold. The checks below work either way.
+
+The three checks, from a container on the same network:
 
 ```sh
-in_net() { docker run --rm -i --network "${NET}" --entrypoint curl "${TOOL}" "$@"; }
-
-sleep 20; in_net -fsS http://sonarr:8989/ping; echo
+sleep 20; keyed_curl "${V5}" "${NET}" -fsS http://sonarr:8989/ping; echo
 # expect: JSON with "status": "OK". If nothing answers after a minute: docker logs "${V5}"
 
-in_net -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
-  http://sonarr:8989/api/v3/system/status | tr -d ' \n' | grep -oE '"(version|migrationVersion)":"?[0-9.]+'
+keyed_curl "${V5}" "${NET}" -fsS http://sonarr:8989/api/v3/system/status |
+  tr -d ' \n' | grep -oE '"(version|migrationVersion)":"?[0-9.]+'
 # expect: "version":"5.0.0.3190  and  "migrationVersion":241
 
-in_net -fsS -H "X-Api-Key: $(docker cp "${V5}:/config/config.xml" - | tar -xOf - | sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p')" \
-  http://sonarr:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
+keyed_curl "${V5}" "${NET}" -fsS http://sonarr:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
 # expect: the same number as before the upgrade
-
-curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:${PORT}/ping"
-# expect: 000, nothing answers on this machine
 ```
 
-In later commands, use `in_net` for `curl` and `http://sonarr:8989` for `http://127.0.0.1:${PORT}`.
+And check that this machine gets no answer on the old port:
+
+```sh
+curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:${PORT}/ping"
+# expect: 000
+```
 
 ## Login changes on upgrade
 
@@ -261,6 +294,22 @@ curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H 'Content-Type: application/js
 # expect: 202
 ```
 
+`External` users find and repair them this way:
+
+```sh
+keyed_curl "${V5}" "${NET}" -fsS http://sonarr:8989/api/v5/releaseprofile; echo
+# expect: each profile with its "id" and its "indexerIds"
+```
+
+```sh
+ID=1
+keyed_curl "${V5}" "${NET}" -fsS "http://sonarr:8989/api/v5/releaseprofile/${ID}" |
+  tr -d '\n' | sed 's/"indexerIds": *\[[^]]*\]/"indexerIds": []/' > profile.json
+keyed_curl "${V5}" "${NET}" -s -o /dev/null -w '%{http_code}\n' -X PUT -H 'Content-Type: application/json' \
+  --data-binary @/backup/profile.json "http://sonarr:8989/api/v5/releaseprofile/${ID}"
+# expect: 202
+```
+
 The next v3 write breaks it again. Saving the profile in the web UI without clearing the indexer field should be refused with
 "Indexer does not exist: 0" (seen through the API the UI uses; the UI itself was not driven).
 
@@ -290,6 +339,13 @@ blocklist. **File changes v5 made to your media (imports, renames, upgrades, del
 
 ### A. Put the cold copy back (preferred)
 
+**`External` users, first see what your old v4 container publishes.** `docker start` brings it back with the same ports:
+
+```sh
+docker inspect -f '{{json .HostConfig.PortBindings}}' "${OLD}"
+# expect: {} for no published port. Anything else: do not run `docker start "${OLD}"`, see below
+```
+
 ```sh
 docker stop -t 60 "${V5}"
 shasum -a 256 -c sonarr-v4-config.tar.gz.sha256
@@ -307,10 +363,21 @@ sleep 15; curl -fsS "http://127.0.0.1:${PORT}/ping"; echo
 # expect: JSON with "status": "OK"
 ```
 
-If your v4 publishes no port (`External`), check it with this instead of the `curl` line:
+`External` users whose old container publishes nothing: run the block above, and in place of its `curl` line:
 
 ```sh
-sleep 15; docker run --rm --network "container:${OLD}" --entrypoint curl "${TOOL}" -fsS http://127.0.0.1:8989/ping; echo
+sleep 15; keyed_curl "${OLD}" "container:${OLD}" -fsS http://127.0.0.1:8989/ping; echo
+# expect: JSON with "status": "OK"
+```
+
+`External` users whose old container publishes a port: run the block above **without its last two lines** (`docker start` and
+`curl`), then start the same v4 version on the restored volume with no port. Give it any other mounts and settings your old
+container had:
+
+```sh
+docker run -d --name sonarr-v4-noport -e PUID=99 -e PGID=100 -e TZ=Etc/UTC -v "${CONFIG}:/config" -v "${TV}:/tv" \
+  --network "${NET}" --network-alias sonarr "${TOOL}"
+sleep 20; keyed_curl sonarr-v4-noport "${NET}" -fsS http://sonarr:8989/ping; echo
 # expect: JSON with "status": "OK"
 ```
 
@@ -345,16 +412,12 @@ docker stop -t 60 "${V5}"
 docker run -d --name sonarr-restore -e PUID=99 -e PGID=100 -e TZ=Etc/UTC -v sonarr-config-new:/config -v "${TV}:/tv" \
   --network "${NET}" --network-alias sonarr "${TOOL}"
 sleep 20
-docker run --rm --network "${NET}" -v "${PWD}:/backup:ro" --entrypoint curl "${TOOL}" -fsS \
-  -H "X-Api-Key: $(docker exec sonarr-restore sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
-  -F "file=@/backup/${F}" http://sonarr:8989/api/v3/system/backup/restore/upload; echo
+keyed_curl sonarr-restore "${NET}" -fsS -F "file=@/backup/${F}" http://sonarr:8989/api/v3/system/backup/restore/upload; echo
 # expect: JSON with "restartRequired": true
 docker restart -t 60 sonarr-restore
-sleep 20; docker run --rm --network "${NET}" --entrypoint curl "${TOOL}" -fsS http://sonarr:8989/ping; echo
+sleep 20; keyed_curl sonarr-restore "${NET}" -fsS http://sonarr:8989/ping; echo
 # expect: JSON with "status": "OK"
-docker run --rm --network "${NET}" --entrypoint curl "${TOOL}" -fsS \
-  -H "X-Api-Key: $(docker exec sonarr-restore sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml)" \
-  http://sonarr:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
+keyed_curl sonarr-restore "${NET}" -fsS http://sonarr:8989/api/v3/series | grep -o '"titleSlug"' | wc -l
 # expect: the number of series at the time of the backup
 ```
 
