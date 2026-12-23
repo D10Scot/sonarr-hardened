@@ -49,7 +49,8 @@ Check your shell first. If this prints `STOP`, type `zsh` and begin again in it:
 
 Then these helpers. They change nothing by themselves.
 
-- `check_config` refuses unless `CONFIG` is an existing volume and is the one your v4 container has at `/config`.
+- `check_config` refuses bash older than 4, and refuses unless `CONFIG` is an existing volume and is the one your v4 container
+  has at `/config`.
 - `sonarr_api CONTAINER PATH` calls Sonarr from a short-lived container that shares `CONTAINER`'s network, so it needs no
   published port. The API key is read from that container and handed to `curl` on standard input, so it is on no command line.
   The current directory is readable inside as `/backup`.
@@ -59,6 +60,8 @@ Then these helpers. They change nothing by themselves.
 
 ```sh
 check_config() {
+  [ "${BASH_VERSINFO:-9}" -ge 4 ] ||
+    { echo "REFUSED: bash older than 4 can damage pasted functions. Type zsh and begin again. Nothing was changed."; return 1; }
   docker volume inspect "${CONFIG}" >/dev/null 2>&1 ||
     { echo "REFUSED: there is no volume named '${CONFIG}'. A host folder is not covered. Nothing was changed."; return 1; }
   [ "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/config"}}{{.Name}}{{end}}{{end}}' "${OLD}")" = "${CONFIG}" ] ||
@@ -73,6 +76,8 @@ url_base() {
   printf '%s' "${b:+/${b}}"
 }
 sonarr_api() {
+  [ "${BASH_VERSINFO:-9}" -ge 4 ] ||
+    { echo "REFUSED: bash older than 4 can damage pasted functions. Type zsh and begin again." >&2; return 1; }
   local c="$1" p="$2"; shift 2
   docker cp "${c}:/config/config.xml" - | tar -xOf - |
     sed -n 's|.*<ApiKey>\(.*\)</ApiKey>.*|header = "X-Api-Key: \1"|p' |
@@ -131,6 +136,8 @@ complete and holds the database and `config.xml`, and saves it here, readable on
 
 ```sh
 backup_zip() {
+  [ "${BASH_VERSINFO:-9}" -ge 4 ] ||
+    { echo "REFUSED: bash older than 4 can damage pasted functions. Type zsh and begin again. Nothing was changed."; return 1; }
   local before new i
   before="$(docker exec "${OLD}" ls /config/Backups/manual 2>/dev/null)"
   sonarr_api "${OLD}" /api/v3/command -o /dev/null -H 'Content-Type: application/json' -d '{"name":"Backup"}' ||
@@ -437,6 +444,8 @@ stops v5 and your old v4 (they would hold the port or name), leaves your old vol
 
 ```sh
 restore_zip() {
+  [ "${BASH_VERSINFO:-9}" -ge 4 ] ||
+    { echo "REFUSED: bash older than 4 can damage pasted functions. Type zsh and begin again. Nothing was changed."; return 1; }
   [ -f "${F}" ] || { echo "REFUSED: no backup zip '${F}' in this directory. Nothing was changed."; return 1; }
   docker volume inspect sonarr-config-new >/dev/null 2>&1 &&
     { echo "REFUSED: the volume sonarr-config-new already exists. Nothing was changed."; return 1; }

@@ -3,7 +3,7 @@
 - **Mode:** S (source build)
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
 - **Central pipeline:** v0.3.0. Five HIGH or CRITICAL findings in upstream's `yarn.lock` (cross-spawn three times, vite, probe-image-size) are development dependencies: the scan now reports them and does not block. They are **not fixed and not excepted** (known-defects KD-016). Pull request 1's own scan and smoke jobs have not been observed to pass.
-- **Smoke test:** passed on native amd64 and arm64 in CI run 51054223920, a throwaway branch: commit 7fc1c8f plus five temporary, unapproved ignore entries to get past the scan, never to be merged. It passed again on both in run 51059424463, another throwaway branch: commit 7d5927c plus changes to the two ignore files only. A later rewording of one failure message has run on arm64 under Docker Desktop only.
+- **Smoke test:** passed on native amd64 and arm64 in CI run 51054223920, a throwaway branch: commit 7fc1c8f plus five temporary, unapproved ignore entries to get past the scan, never to be merged. It passed again on both in run 51059424463, another throwaway branch: commit 7d5927c plus changes to the two ignore files only. After one failure message was reworded, it passed on both in run 51075063867, also a throwaway branch: commit 5481eb9 plus the two ignore files.
 - **Vulnerability exceptions:** seven, approved by the repository owner and expiring 2027-03-22 (four ImageSharp, KD-004; two react-router and one ws, KD-016).
 - **Image:** `ghcr.io/d10scot/sonarr`
 - **Version line: v5 pre-releases, accepted by the owner.** This builds Sonarr **v5 (.NET 10), which upstream publishes only as
