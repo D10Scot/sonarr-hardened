@@ -5,7 +5,8 @@
   unsigned, carry no GitHub attestation and are self-contained (they bundle their own .NET runtime, which only an upstream
   release can patch), and linuxserver's image downloads them over plain HTTP with no hash check.
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
-  Publishing runs only from `main`, and only after the scan and smoke jobs pass; today the scan fails (known-defects KD-016).
+  Publishing runs only from `main`, and only after the scan and smoke jobs pass. The callers pin central v0.3.0; pull request
+  1's own scan and smoke jobs have not been observed to pass with it.
 - **Version line (accepted by the owner):** this repository packages **Sonarr v5 (.NET 10)**, which upstream publishes
   only as pre-releases (`v5-nightly`). The owner accepted these starting at v5.0.0.3190, and a person reviews every v5 update. Sonarr v4 (stable) targets .NET 6, which is end of life and which DHI does not ship.
   See [known-defects.md](known-defects.md) UD-002 and KD-001.
