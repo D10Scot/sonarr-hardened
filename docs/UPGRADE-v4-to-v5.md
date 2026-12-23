@@ -472,7 +472,7 @@ version of them.
 
 **Not tested:**
 
-- **Upgrade and rollback on amd64.** The image is smoke-tested on native amd64 (CI run 51054223920, a throwaway branch), but the
+- **Upgrade and rollback on amd64.** The image is smoke-tested on native amd64 (CI run 51318364342, at 4667f0a), but the
   upgrade and rollback were run on arm64 only. Under QEMU emulation the amd64 image does not start.
 - **A bind-mounted `/config`** (a host folder, for example an Unraid appdata path): only named volumes were tested. Untested
   advice: the folder and everything in it must be owned by user 99, group 100, before v5 starts.

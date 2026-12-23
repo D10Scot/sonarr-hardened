@@ -2,8 +2,8 @@
 
 - **Mode:** S (source build)
 - **SLSA claim:** Designed for L3, not observed: no image has been published and verified yet.
-- **Central pipeline:** v0.3.0. Five HIGH or CRITICAL findings in upstream's `yarn.lock` (cross-spawn three times, vite, probe-image-size) are development dependencies: the scan now reports them and does not block. They are **not fixed and not excepted** (known-defects KD-016). Pull request 1's own scan and smoke jobs have not been observed to pass.
-- **Smoke test:** passed on native amd64 and arm64 in CI run 51054223920, a throwaway branch: commit 7fc1c8f plus five temporary, unapproved ignore entries to get past the scan, never to be merged. It passed again on both in run 51059424463, another throwaway branch: commit 7d5927c plus changes to the two ignore files only. After one failure message was reworded, it passed on both in run 51075063867, also a throwaway branch: commit 5481eb9 plus the two ignore files.
+- **Central pipeline:** v0.3.0. Five HIGH or CRITICAL findings in upstream's `yarn.lock` (cross-spawn three times, vite, probe-image-size) are development dependencies: the scan now reports them and does not block. They are **not fixed and not excepted** (known-defects KD-016). Pull request 1's own scan and smoke jobs passed on native amd64 and arm64 in run 51318364342 (at 4667f0a).
+- **Smoke test:** passed on native amd64 and arm64 in CI run 51318364342 (pull request 1 at 4667f0a).
 - **Vulnerability exceptions:** seven, approved by the repository owner and expiring 2027-03-22 (four ImageSharp, KD-004; two react-router and one ws, KD-016).
 - **Image:** `ghcr.io/d10scot/sonarr`
 - **Version line: v5 pre-releases, accepted by the owner.** This builds Sonarr **v5 (.NET 10), which upstream publishes only as
@@ -90,9 +90,14 @@ networks:
 
 **No update pull request has been opened here yet.** Central Renovate writes, but it takes this repository only once
 `hardening.yaml` is on `main` (known-defects KD-017). The shared preset then proposes base digest, upstream version and Action
-updates. Base digest bumps may automerge once the required checks are green, with no person involved, and each publishes from
-`main`. **Upstream version bumps never automerge here**: v5 is a pre-release line, a person reviews every v5 update, and every bump needs the NuGet lockfiles regenerated with `scripts/gen-nuget-lock.sh` (KD-007). The weekly rebuild and rescan
+updates. Digest bumps of the `dhi.io` base images (no release-age wait) and of the `docker/dockerfile` build frontend (`Dockerfile`
+line 1, a 7-day wait) may automerge once the required checks are green, with no person involved, and each publishes from
+`main`. The Monday rebuild also publishes, with no merge at all. **Upstream version bumps never automerge here**: v5 is a pre-release line, a person reviews every v5 update, and every bump needs the NuGet lockfiles regenerated with `scripts/gen-nuget-lock.sh` (KD-007). The weekly rebuild and rescan
 run from `main` once this is merged.
+
+**Bumping the central version:** central's render rewrites `renovate.json` and drops the rule that stops Sonarr updates from
+automerging. The central checker does not notice. After every central bump, check that the `matchDepTypes: ["app"]` rule with
+`automerge: false` is still there, and restore it if not.
 
 ## Differences from other Sonarr images
 
