@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>D10Scot/hardened-images//renovate/image#v0.3.0"],
+  "packageRules": [
+    {
+      "description": "Upstream v5 is a pre-release channel and each bump needs regenerated NuGet lockfiles (scripts/gen-nuget-lock.sh): never automerge the app.",
+      "matchDepTypes": ["app"],
+      "automerge": false,
+      "addLabels": ["needs-review"]
+    }
+  ]
+}

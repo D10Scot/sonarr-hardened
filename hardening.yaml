@@ -1,0 +1,29 @@
+mode: S
+# 99:100 is Unraid nobody:users, which owns the media and download shares; the app needs no in-image user. Override with --user.
+user: "99:100"
+read_only: true
+writable:
+  - path: /config
+    type: volume
+    reason: "sonarr.db (+WAL), config.xml, logs, MediaCover, Backups, DataProtection keys"
+  - path: /tmp
+    type: tmpfs
+    options: "size=256m,mode=1777"
+cap_add: []
+ports:
+  - 8989
+smoke:
+  ready:
+    http: "http://127.0.0.1:8989/ping"
+    expect_status: 200
+  timeout_seconds: 120
+  env:
+    TZ: Etc/UTC
+egress:
+  build:
+    - {host: github.com, reason: "git clone of the upstream tag (commit verified against APP_COMMIT)"}
+    - {host: registry.yarnpkg.com, reason: "yarn install --frozen-lockfile (yarn.lock integrity verified)"}
+    - {host: api.nuget.org, reason: "dotnet restore --locked-mode (contentHash in committed lockfiles verified)"}
+    - {host: globalcdn.nuget.org, reason: "nuget.org package content (nupkg downloads), verified by the lockfile contentHash"}
+build_bases: []
+exceptions: []
