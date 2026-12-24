@@ -76,7 +76,7 @@ RUN set -eux \
  && { set -- /out/licenses-nuget/openur.ffprobestatic/*/openur.ffprobestatic.nuspec; test -f "$1" || { echo "ffprobe nuspec is not where notices/ffprobe-NOTICE.txt says" >&2; exit 1; }; }
 
 # Runtime: DHI ASP.NET Core 10 on Debian 13 (glibc, ICU, no shell, no package manager). The framework is patched by base digest bumps.
-FROM dhi.io/aspnetcore:10.0.16-debian13@sha256:e6e78047cc75887e73e2bf5f46be890244da32f93fff9c5f6bb2afe459f49fd0
+FROM dhi.io/aspnetcore:10.0.16-debian13@sha256:f013e6c84f7ce6bea09b09dd0fa4b56a2b9ecaa8b73ca04cebf1330a9be104fc
 ARG APP_VERSION
 ARG APP_COMMIT
 LABEL org.opencontainers.image.source="https://github.com/D10Scot/sonarr-hardened" \
