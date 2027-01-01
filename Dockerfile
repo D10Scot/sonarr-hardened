@@ -26,7 +26,7 @@ RUN set -eux \
 
 # Stage 2 (DHI .NET SDK, the exact version in upstream's global.json): restore from the committed lockfiles in locked mode,
 # publish framework-dependent for the target architecture. No git or shell tooling beyond sh is needed here.
-FROM dhi.io/dotnet:10.0.405-sdk-debian13@sha256:b168789173fb5fdab4a1ac43a137c4b292a336c3eef56fc7830cf921f97745c9 AS sdk
+FROM dhi.io/dotnet:11.0.101-sdk-debian13@sha256:385fbef099137e035242f4b7733d937c481e69455f6618435faa9bf9d687b299 AS sdk
 ARG APP_VERSION
 ARG APP_COMMIT
 ARG TARGETARCH
