@@ -6,7 +6,7 @@ ARG APP_COMMIT=f8e9c8e6c363f4d8a225332f772afcff858f1109
 
 # Stage 1 (DHI node -dev, which also ships git and yarn 1.22.22): fetch the pinned upstream source, fail unless the tag still
 # resolves to APP_COMMIT, then build the frontend from yarn.lock in frozen mode. Dependency install scripts are skipped.
-FROM dhi.io/node:24.22.3-debian13-dev@sha256:75d0a7b74a0b0a1c1d4ade58f26405c79120b3e2477f4f3c9e49e7ce830246ef AS source
+FROM dhi.io/node:26.15.1-debian13-dev@sha256:556eb9e431a38e749fe1a7110883bcd1eede3346f9b707e6d8aa11e2b97df6f6 AS source
 ARG APP_VERSION
 ARG APP_COMMIT
 WORKDIR /src
